@@ -1,42 +1,386 @@
+// Firebase imports kept for future use — do NOT remove
+// import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'screens/splash_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:isar/isar.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
-void main() {
-  runApp(const EcgSuasApp());
+import 'shared/theme/app_theme.dart';
+import 'features/monitor/monitor_screen.dart';
+import 'features/history/history_screen.dart';
+import 'features/reports/reports_screen.dart';
+import 'features/settings/settings_screen.dart';
+// Auth screens kept for future Firebase re-enablement
+// import 'features/auth/login_screen.dart';
+// import 'features/auth/otp_screen.dart';
+// import 'features/auth/register_screen.dart';
+import 'core/services/storage_service.dart';
+import 'core/models/ecg_session.dart';
+import 'core/models/user.dart';
+import 'core/providers/settings_provider.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Lock to portrait for medical-grade display consistency
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+
+  // Transparent status bar for immersive feel
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.black,
+  ));
+
+  // Firebase disabled for now — re-enable when ready
+  // await Firebase.initializeApp();
+
+  final dir = await getApplicationDocumentsDirectory();
+  final isar = await Isar.open(
+    [EcgSessionSchema, UserSchema],
+    directory: dir.path,
+  );
+
+  runApp(ProviderScope(
+    overrides: [isarProvider.overrideWithValue(isar)],
+    child: const EcgSuasApp(),
+  ));
 }
 
-class EcgSuasApp extends StatelessWidget {
+// ── Custom page transition for silky navigation ──────────────────────────────
+CustomTransitionPage<void> _buildFadeSlideTransition({
+  required LocalKey key,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: key,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 400),
+    reverseTransitionDuration: const Duration(milliseconds: 300),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+// ── Router Provider ──────────────────────────────────────────────────────────
+final routerProvider = Provider<GoRouter>((ref) {
+  return GoRouter(
+    initialLocation: '/splash',
+    routes: [
+      GoRoute(
+        path: '/splash',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: const _SplashScreen(),
+        ),
+      ),
+      // Main app shell with animated transitions
+      ShellRoute(
+        builder: (context, state, child) => _ScaffoldWithBottomNavBar(child: child),
+        routes: [
+          GoRoute(
+            path: '/monitor',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const MonitorScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/history',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const HistoryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/reports',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const ReportsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const SettingsScreen(),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+// ── Root App ──────────────────────────────────────────────────────────────────
+class EcgSuasApp extends ConsumerWidget {
   const EcgSuasApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ECG SUAS Dashboard',
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final router = ref.watch(routerProvider);
+
+    return MaterialApp.router(
+      title: 'ESG-SUAS ECG Monitor',
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
+      routerConfig: router,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B0F19), // Deep dark blue/black
-        primaryColor: const Color(0xFF00FFCC), // Neon green/cyan
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF00FFCC),
-          secondary: Color(0xFF00E676),
-          error: Color(0xFFFF3D00), // Amber/Red for alerts
-          surface: Color(0xFF151C2C), // Slightly lighter for cards
+    );
+  }
+}
+
+// ── Beautiful Animated Splash Screen ─────────────────────────────────────────
+class _SplashScreen extends StatefulWidget {
+  const _SplashScreen();
+
+  @override
+  State<_SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<_SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Navigate to monitor after splash animation completes
+    Future.delayed(const Duration(milliseconds: 2800), () {
+      if (mounted) context.go('/monitor');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF080C18),
+              Color(0xFF0A1628),
+              Color(0xFF061230),
+            ],
+          ),
         ),
-        textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme).copyWith(
-          // Keeping some text standard but headings stylized
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xFF151C2C),
-          elevation: 8,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0x3300FFCC), width: 1),
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Pulsing logo with glow
+              Hero(
+                tag: 'app_logo',
+                child: Container(
+                  width: 120, height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [AppTheme.primary, AppTheme.secondary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primary.withValues(alpha: 0.5),
+                        blurRadius: 40,
+                        spreadRadius: 8,
+                      ),
+                      BoxShadow(
+                        color: AppTheme.secondary.withValues(alpha: 0.3),
+                        blurRadius: 60,
+                        spreadRadius: 12,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(Icons.monitor_heart_rounded, color: Colors.white, size: 60),
+                ),
+              )
+                  .animate()
+                  .scale(
+                    begin: const Offset(0.5, 0.5),
+                    end: const Offset(1.0, 1.0),
+                    duration: 600.ms,
+                    curve: Curves.elasticOut,
+                  )
+                  .then()
+                  .animate(onPlay: (c) => c.repeat(reverse: true))
+                  .scale(
+                    begin: const Offset(1.0, 1.0),
+                    end: const Offset(1.05, 1.05),
+                    duration: 1200.ms,
+                    curve: Curves.easeInOut,
+                  ),
+
+              const SizedBox(height: 40),
+
+              // App title
+              Text(
+                'ECG-SUAS',
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 6,
+                  color: AppTheme.primary,
+                ),
+              ).animate().fadeIn(delay: 300.ms, duration: 600.ms).slideY(begin: 0.4),
+
+              const SizedBox(height: 8),
+
+              Text(
+                'Secure ECG Telemetry System',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppTheme.textSecondary,
+                  letterSpacing: 2,
+                ),
+              ).animate().fadeIn(delay: 500.ms, duration: 600.ms),
+
+              const SizedBox(height: 48),
+
+              // Loading indicator with shimmer
+              SizedBox(
+                width: 200,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    color: AppTheme.primary,
+                    backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+                  ),
+                ),
+              ).animate().fadeIn(delay: 700.ms, duration: 400.ms).shimmer(
+                delay: 800.ms,
+                duration: 1500.ms,
+                color: AppTheme.primary.withValues(alpha: 0.3),
+              ),
+
+              const SizedBox(height: 16),
+
+              Text(
+                'Initializing Secure Channel…',
+                style: TextStyle(
+                  color: AppTheme.textSecondary.withValues(alpha: 0.6),
+                  fontSize: 12,
+                  letterSpacing: 1.5,
+                ),
+              ).animate().fadeIn(delay: 900.ms, duration: 400.ms),
+            ],
           ),
         ),
       ),
-      home: const SplashScreen(),
+    );
+  }
+}
+
+// ── Shell Bottom Nav with Animated Transitions ──────────────────────────────
+class _ScaffoldWithBottomNavBar extends StatefulWidget {
+  const _ScaffoldWithBottomNavBar({required this.child});
+  final Widget child;
+
+  @override
+  State<_ScaffoldWithBottomNavBar> createState() => _ScaffoldWithBottomNavBarState();
+}
+
+class _ScaffoldWithBottomNavBarState extends State<_ScaffoldWithBottomNavBar> {
+  int _selectedIndex(BuildContext context) {
+    final loc = GoRouterState.of(context).uri.toString();
+    if (loc.startsWith('/monitor')) return 0;
+    if (loc.startsWith('/history')) return 1;
+    if (loc.startsWith('/reports')) return 2;
+    if (loc.startsWith('/settings')) return 3;
+    return 0;
+  }
+
+  void _onTap(int index, BuildContext context) {
+    const routes = ['/monitor', '/history', '/reports', '/settings'];
+    context.go(routes[index]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentIndex = _selectedIndex(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: widget.child,
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: isDark
+                  ? AppTheme.primary.withValues(alpha: 0.15)
+                  : Colors.black.withValues(alpha: 0.05),
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: currentIndex,
+          onTap: (i) => _onTap(i, context),
+          items: [
+            _buildNavItem(Icons.monitor_heart_outlined, Icons.monitor_heart, 'Monitor', 0, currentIndex),
+            _buildNavItem(Icons.history_outlined, Icons.history, 'History', 1, currentIndex),
+            _buildNavItem(Icons.analytics_outlined, Icons.analytics, 'Reports', 2, currentIndex),
+            _buildNavItem(Icons.settings_outlined, Icons.settings, 'Settings', 3, currentIndex),
+          ],
+        ),
+      ),
+    );
+  }
+
+  BottomNavigationBarItem _buildNavItem(
+    IconData inactive, IconData active, String label, int index, int current,
+  ) {
+    final isSelected = index == current;
+    return BottomNavigationBarItem(
+      icon: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.only(bottom: isSelected ? 2 : 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(isSelected ? active : inactive),
+            if (isSelected)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                width: 20,
+                height: 3,
+                margin: const EdgeInsets.only(top: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary,
+                  borderRadius: BorderRadius.circular(2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.primary.withValues(alpha: 0.5),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      label: label,
     );
   }
 }

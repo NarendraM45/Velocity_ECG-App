@@ -1,4 +1,14 @@
-# ecg_suas
+# ESG SUAS Real-time Monitor
+
+## Documentation
+- [Security Model Configuration (mTLS/Encryption)](security.md)
+- [Backend MQTT & ESP32 Integration Setup](backend_setup.md)
+
+## Architecture
+This project utilizes an asynchronous decoupled MQTT pipeline running 60fps local rendering against a 25Hz hardware heartbeat, decoupled from AI/ML async evaluation streams. 
+- State Management: `Riverpod`
+- Local DB: `Isar` (NoSQL)
+- Networking: `MQTT`
 
 A new Flutter project.
 

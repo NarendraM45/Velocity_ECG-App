@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "588880056644",
+    "project_id": "ecg-suas",
+    "storage_bucket": "ecg-suas.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:588880056644:android:bd65bb1cd2980c12fa0711",
+        "android_client_info": {
+          "package_name": "com.example.ecg_suas"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuohy1ZRRqrzxZcqvuh-HfOlmcMUJnUsw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

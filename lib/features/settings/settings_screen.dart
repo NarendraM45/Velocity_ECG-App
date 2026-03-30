@@ -1,0 +1,359 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/providers/settings_provider.dart';
+import '../../core/services/mqtt_service.dart';
+import '../../shared/theme/app_theme.dart';
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final useMock = ref.watch(useMockDataProvider);
+    final brokerIp = ref.watch(mqttBrokerIpProvider);
+    final mqttState = ref.watch(mqttServiceProvider);
+
+    final isDark = themeMode == ThemeMode.dark;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('SETTINGS')),
+      body: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          // ── User Profile (placeholder until Firebase is ready) ──────────
+          const _Section(title: 'USER PROFILE', delay: 0),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 56, height: 56,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [
+                          AppTheme.primary.withValues(alpha: 0.3),
+                          AppTheme.secondary.withValues(alpha: 0.2),
+                        ],
+                      ),
+                    ),
+                    child: const Icon(Icons.person, color: AppTheme.primary, size: 28),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Guest User',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.warning.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppTheme.warning.withValues(alpha: 0.3)),
+                          ),
+                          child: const Text(
+                            'Login available soon',
+                            style: TextStyle(color: AppTheme.warning, fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ).animate().fadeIn(delay: 100.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 20),
+
+          // ── Appearance ─────────────────────────────────────────────────────
+          const _Section(title: 'APPEARANCE', delay: 100),
+          Card(
+            child: Column(
+              children: [
+                _AnimatedToggleTile(
+                  icon: isDark ? Icons.dark_mode : Icons.light_mode,
+                  iconColor: isDark ? AppTheme.primary : const Color(0xFFFFB800),
+                  title: 'Dark Mode',
+                  subtitle: isDark ? 'Scientific dark display' : 'Clinical light display',
+                  value: isDark,
+                  onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
+                  delay: 150,
+                ),
+              ],
+            ),
+          ).animate().fadeIn(delay: 150.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 20),
+
+          // ── Data Source ────────────────────────────────────────────────────
+          const _Section(title: 'DATA SOURCE', delay: 200),
+          Card(
+            child: Column(
+              children: [
+                _AnimatedToggleTile(
+                  icon: useMock ? Icons.science : Icons.router,
+                  iconColor: useMock ? AppTheme.safe : AppTheme.primary,
+                  title: 'Mock Data Mode',
+                  subtitle: useMock
+                      ? 'Synthetic 25Hz PQRST waveform (no MQTT needed)'
+                      : 'Live MQTT stream from ESP32/Linux broker',
+                  value: useMock,
+                  onChanged: (_) => ref.read(useMockDataProvider.notifier).toggle(),
+                  delay: 250,
+                ),
+                const Divider(height: 1, indent: 16),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: useMock
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('MQTT Broker IP',
+                                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12, letterSpacing: 1)),
+                              const SizedBox(height: 8),
+                              _BrokerIpField(
+                                initialValue: brokerIp,
+                                onSave: (ip) => ref.read(mqttBrokerIpProvider.notifier).update(ip),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 8, height: 8,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: mqttState.valueOrNull == MqttConnectionState.connected
+                                          ? AppTheme.safe
+                                          : AppTheme.warning,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    mqttState.valueOrNull?.name.toUpperCase() ?? 'UNKNOWN',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: mqttState.valueOrNull == MqttConnectionState.connected
+                                          ? AppTheme.safe
+                                          : AppTheme.warning,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ).animate().fadeIn(delay: 200.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 20),
+
+          // ── Security ───────────────────────────────────────────────────────
+          const _Section(title: 'SECURITY', delay: 300),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _InfoRow('Encryption', 'ASCON-128 + AES-256-GCM'),
+                  const _InfoRow('Transport', 'MQTT over TCP (mTLS in prod)'),
+                  const _InfoRow('Key Storage', 'ESP32 eFuse Hardware Root'),
+                  const _InfoRow('Local Storage', 'Isar NoSQL (on-device)'),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.link_off, color: AppTheme.alert),
+                    label: const Text('Reset Device Binding', style: TextStyle(color: AppTheme.alert)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppTheme.alert),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      ref.read(mqttServiceProvider.notifier).resetBinding();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Device binding cleared.')),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ).animate().fadeIn(delay: 300.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 20),
+
+          // ── About ──────────────────────────────────────────────────────────
+          const _Section(title: 'ABOUT', delay: 400),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: const [
+                  _InfoRow('Version', '1.0.0+1'),
+                  _InfoRow('Protocol', 'MQTT QoS 0/1'),
+                  _InfoRow('Render', '60fps CustomPainter'),
+                  _InfoRow('Architecture', 'Riverpod + Isar + GoRouter'),
+                  _InfoRow('Auth', 'Firebase (coming soon)'),
+                ],
+              ),
+            ),
+          ).animate().fadeIn(delay: 400.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 40),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Helper Widgets ────────────────────────────────────────────────────────────
+
+class _Section extends StatelessWidget {
+  final String title;
+  final int delay;
+  const _Section({required this.title, required this.delay});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: AppTheme.primary,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 2,
+        ),
+      ),
+    ).animate().fadeIn(delay: Duration(milliseconds: delay)).slideX(begin: -0.1);
+  }
+}
+
+class _AnimatedToggleTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final int delay;
+
+  const _AnimatedToggleTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+    required this.delay,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      secondary: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+        child: Icon(icon, key: ValueKey(icon), color: iconColor, size: 28),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text(subtitle, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+      value: value,
+      onChanged: onChanged,
+    ).animate().fadeIn(delay: Duration(milliseconds: delay)).slideX(begin: -0.05);
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _InfoRow(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrokerIpField extends StatefulWidget {
+  final String initialValue;
+  final ValueChanged<String> onSave;
+  const _BrokerIpField({required this.initialValue, required this.onSave});
+
+  @override
+  State<_BrokerIpField> createState() => _BrokerIpFieldState();
+}
+
+class _BrokerIpFieldState extends State<_BrokerIpField> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() { _ctrl.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _ctrl,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: AppTheme.primary, width: 2),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ElevatedButton(
+          onPressed: () => widget.onSave(_ctrl.text.trim()),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.primary,
+            foregroundColor: Colors.black,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+      ],
+    );
+  }
+}

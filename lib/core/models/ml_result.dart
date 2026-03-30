@@ -1,0 +1,37 @@
+class MLResult {
+  final String deviceId;
+  final int seq;               
+  final String arrhythmia;     
+  final double confidence;        
+  final double stressIndex;       
+  final double sdnn;              
+  final double rmssd;             
+  final bool noiseFlag;
+  final double mlLatencyMs;
+
+  MLResult({
+    required this.deviceId,
+    required this.seq,
+    required this.arrhythmia,
+    required this.confidence,
+    required this.stressIndex,
+    required this.sdnn,
+    required this.rmssd,
+    required this.noiseFlag,
+    required this.mlLatencyMs,
+  });
+
+  factory MLResult.fromJson(Map<String, dynamic> json) {
+    return MLResult(
+      deviceId: json['device_id'] as String,
+      seq: (json['seq'] as num).toInt(),
+      arrhythmia: json['arrhythmia'] ?? "Unknown",
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0.0,
+      stressIndex: (json['stress_index'] as num?)?.toDouble() ?? 0.0,
+      sdnn: (json['sdnn'] as num?)?.toDouble() ?? 0.0,
+      rmssd: (json['rmssd'] as num?)?.toDouble() ?? 0.0,
+      noiseFlag: (json['noise_flag'] as bool?) ?? false,
+      mlLatencyMs: (json['ml_latency_ms'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
