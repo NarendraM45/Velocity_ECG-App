@@ -5,6 +5,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/services/mqtt_service.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../providers/ecg_annotation_providers.dart';
+import '../services/ecg_annotation_service.dart';
 import 'ecg_painter.dart';
 
 class LiveEcgCard extends ConsumerStatefulWidget {
@@ -19,9 +21,15 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
   
   static const int _maxPoints = 300;
   final List<double> _ecgData = List.filled(_maxPoints, 2048.0);
+  final List<DateTime> _ecgTimestamps = List.filled(
+    _maxPoints,
+    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+  );
   int _currentIndex = 0;
   
   double _lastReceivedValue = 2048.0;
+  DateTime _lastReceivedAt = DateTime.now().toUtc();
+  String _lastDeviceId = 'UNKNOWN';
 
   @override
   void initState() {
@@ -30,6 +38,7 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
       if (!mounted) return;
       _currentIndex = (_currentIndex + 1) % _maxPoints;
       _ecgData[_currentIndex] = _lastReceivedValue; 
+      _ecgTimestamps[_currentIndex] = _lastReceivedAt;
       if ((_lastReceivedValue - 2048.0).abs() > 10) {
         _lastReceivedValue += (2048.0 - _lastReceivedValue) * 0.1;
       }
@@ -45,15 +54,26 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
     super.dispose();
   }
 
+  int _bufferIndexFromLocalX(double localX, double width) {
+    if (width <= 0) return 0;
+    final normalized = (localX / width).clamp(0.0, 1.0);
+    return (normalized * (_maxPoints - 1)).round();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(vitalsStreamProvider, (previous, next) {
       next.whenData((frame) {
          _lastReceivedValue = frame.rawValue.toDouble();
+         _lastReceivedAt = frame.receivedAt;
+         _lastDeviceId = frame.deviceId;
       });
     });
 
     final connectionState = ref.watch(mqttServiceProvider);
+    final annStream = _lastDeviceId == 'UNKNOWN'
+        ? const AsyncValue.data(<dynamic>[])
+        : ref.watch(ecgRecentAnnotationsProvider(_lastDeviceId));
 
     return Card(
       child: Padding(
@@ -93,13 +113,54 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: EcgPainter(
-                      data: _ecgData,
-                      currentIndex: _currentIndex,
-                      sweepWidth: 10,
-                    ),
-                    size: Size.infinite,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final annotations = annStream.when(
+                        data: (items) {
+                          final map = <int, String>{};
+                          for (final ann in items) {
+                            int bestIdx = 0;
+                            var bestDelta = const Duration(days: 99999);
+                            for (var i = 0; i < _ecgTimestamps.length; i++) {
+                              final d = (_ecgTimestamps[i].difference(ann.timestamp)).abs();
+                              if (d < bestDelta) {
+                                bestDelta = d;
+                                bestIdx = i;
+                              }
+                            }
+                            map[bestIdx] = ann.note;
+                          }
+                          return map;
+                        },
+                        loading: () => const <int, String>{},
+                        error: (_, __) => const <int, String>{},
+                      );
+
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onLongPressStart: (details) {
+                          final idx = _bufferIndexFromLocalX(
+                            details.localPosition.dx,
+                            constraints.maxWidth,
+                          );
+                          final ts = _ecgTimestamps[idx];
+                          _showAddAnnotationDialog(
+                            context: context,
+                            idx: idx,
+                            ts: ts,
+                          );
+                        },
+                        child: CustomPaint(
+                          painter: EcgPainter(
+                            data: _ecgData,
+                            currentIndex: _currentIndex,
+                            sweepWidth: 10,
+                            annotations: annotations,
+                          ),
+                          size: Size.infinite,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -117,6 +178,70 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _showAddAnnotationDialog({
+    required BuildContext context,
+    required int idx,
+    required DateTime ts,
+  }) async {
+    final ctrl = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Add ECG Annotation'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Device: $_lastDeviceId\nIndex: $idx\nTime: $ts',
+                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Note',
+                  hintText: 'e.g. patient moved, cough, electrode adjusted…',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (saved != true) {
+      ctrl.dispose();
+      return;
+    }
+
+    final note = ctrl.text.trim();
+    ctrl.dispose();
+    if (note.isEmpty) return;
+    if (_lastDeviceId == 'UNKNOWN') return;
+
+    final svc = ref.read(ecgAnnotationServiceProvider);
+    await svc.addAnnotation(
+      deviceId: _lastDeviceId,
+      timestamp: ts,
+      bufferIndex: idx,
+      note: note,
     );
   }
 

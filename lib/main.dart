@@ -15,6 +15,10 @@ import 'features/history/history_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/alerts/threshold_settings_screen.dart';
+import 'features/alerts/emergency_contact_screen.dart';
+import 'features/alerts/emergency_overlay.dart';
+import 'features/alerts/emergency_sos_controller.dart';
+import 'features/alerts/alert_service.dart';
 import 'widgets/connectivity_status_bar.dart';
 
 // Auth screens
@@ -29,6 +33,8 @@ import 'features/breathing/models/breathing_session.dart';
 import 'core/services/storage_service.dart';
 import 'core/models/ecg_session.dart';
 import 'core/models/user.dart';
+import 'core/models/ecg_annotation.dart';
+import 'features/alerts/models/emergency_contact.dart';
 import 'core/providers/settings_provider.dart';
 import 'core/providers/auth_provider.dart';
 
@@ -63,7 +69,15 @@ void main() async {
 
   final dir = await getApplicationDocumentsDirectory();
   final isar = await Isar.open(
-    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema, AnomalyClipSchema, BreathingSessionSchema],
+    [
+      EcgSessionSchema,
+      UserSchema,
+      AlertThresholdModelSchema,
+      AnomalyClipSchema,
+      BreathingSessionSchema,
+      EcgAnnotationSchema,
+      EmergencyContactSchema,
+    ],
     directory: dir.path,
   );
 
@@ -208,6 +222,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               child: const ThresholdSettingsScreen(),
             ),
           ),
+          GoRoute(
+            path: '/settings/emergency-contacts',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const EmergencyContactScreen(),
+            ),
+          ),
         ],
       ),
     ],
@@ -225,6 +246,7 @@ class EcgSuasApp extends ConsumerWidget {
 
     // Initialize core background services
     ref.watch(anomalyCaptureServiceProvider);
+    ref.watch(alertServiceProvider);
 
     return MaterialApp.router(
       title: 'ECG-SUAS',
@@ -380,15 +402,33 @@ class _SplashScreenState extends State<_SplashScreen> {
 }
 
 // ── Shell Bottom Nav with Animated Transitions ──────────────────────────────
-class _ScaffoldWithBottomNavBar extends StatefulWidget {
+class _ScaffoldWithBottomNavBar extends ConsumerStatefulWidget {
   const _ScaffoldWithBottomNavBar({required this.child});
   final Widget child;
 
   @override
-  State<_ScaffoldWithBottomNavBar> createState() => _ScaffoldWithBottomNavBarState();
+  ConsumerState<_ScaffoldWithBottomNavBar> createState() => _ScaffoldWithBottomNavBarState();
 }
 
-class _ScaffoldWithBottomNavBarState extends State<_ScaffoldWithBottomNavBar> {
+class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNavBar> {
+  OverlayEntry? _sosEntry;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<EmergencySosEvent?>(
+      emergencySosControllerProvider,
+      (previous, next) {
+        if (next == null) {
+          _removeSosOverlay();
+        } else {
+          _showSosOverlay(next);
+        }
+      },
+      fireImmediately: true,
+    );
+  }
+
   int _selectedIndex(BuildContext context) {
     final loc = GoRouterState.of(context).uri.toString();
     if (loc.startsWith('/monitor')) return 0;
@@ -445,6 +485,35 @@ class _ScaffoldWithBottomNavBarState extends State<_ScaffoldWithBottomNavBar> {
         ),
       ),
     );
+  }
+
+  void _showSosOverlay(EmergencySosEvent event) {
+    // If overlay already visible, rebuild it with the latest event.
+    if (_sosEntry != null) {
+      _removeSosOverlay();
+    }
+    _sosEntry = OverlayEntry(
+      builder: (ctx) {
+        return EmergencySosOverlay(
+          event: event,
+          onDismiss: () {
+            ref.read(emergencySosControllerProvider.notifier).clear();
+          },
+        );
+      },
+    );
+    Overlay.of(context, rootOverlay: true).insert(_sosEntry!);
+  }
+
+  void _removeSosOverlay() {
+    _sosEntry?.remove();
+    _sosEntry = null;
+  }
+
+  @override
+  void dispose() {
+    _removeSosOverlay();
+    super.dispose();
   }
 
   BottomNavigationBarItem _buildNavItem(

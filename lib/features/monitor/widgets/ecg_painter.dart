@@ -8,6 +8,7 @@ class EcgPainter extends CustomPainter {
   final int sweepWidth; 
   final Color? colorOverride;
   final Color? gridColorOverride;
+  final Map<int, String>? annotations;
 
   EcgPainter({
     required this.data,
@@ -15,6 +16,7 @@ class EcgPainter extends CustomPainter {
     required this.sweepWidth,
     this.colorOverride,
     this.gridColorOverride,
+    this.annotations,
   });
 
   @override
@@ -102,6 +104,37 @@ class EcgPainter extends CustomPainter {
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
       );
     }
+
+    // Draw annotations
+    if (annotations != null && annotations!.isNotEmpty) {
+      final textPainter = TextPainter(textDirection: TextDirection.ltr);
+      
+      annotations!.forEach((index, note) {
+        // If it got swept over (overwritten), don't draw it ideally, but here we just draw it if it's in the map
+        final annX = index * dx;
+        final annY = mapY(data[index]);
+
+        // Draw an anchor triangle/caret
+        final path = Path()
+          ..moveTo(annX, annY - 10)
+          ..lineTo(annX - 6, annY - 20)
+          ..lineTo(annX + 6, annY - 20)
+          ..close();
+        
+        canvas.drawPath(path, Paint()..color = AppTheme.warning);
+
+        // Draw note text above it
+        textPainter.text = TextSpan(
+          text: note,
+          style: const TextStyle(color: AppTheme.warning, fontSize: 10, fontWeight: FontWeight.bold),
+        );
+        textPainter.layout();
+        textPainter.paint(
+          canvas, 
+          Offset(annX - (textPainter.width / 2), annY - 35)
+        );
+      });
+    }
   }
 
   void _drawGrid(Canvas canvas, Size size) {
@@ -133,6 +166,10 @@ class EcgPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant EcgPainter oldDelegate) {
-    return oldDelegate.currentIndex != currentIndex;
+    return oldDelegate.currentIndex != currentIndex ||
+        oldDelegate.sweepWidth != sweepWidth ||
+        oldDelegate.colorOverride != colorOverride ||
+        oldDelegate.gridColorOverride != gridColorOverride ||
+        oldDelegate.annotations != annotations;
   }
 }

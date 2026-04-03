@@ -195,14 +195,28 @@ class SettingsScreen extends ConsumerWidget {
           // ── Alerts ───────────────────────────────────────────────────────────
           const _Section(title: 'ALERTS & THRESHOLDS', delay: 280),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.crisis_alert, color: AppTheme.alert),
-              title: const Text('Configure Smart Alerts'),
-              subtitle: const Text('Adjust BPM thresholds & haptics'),
-              trailing: const Icon(Icons.chevron_right, size: 20),
-              onTap: () {
-                context.push('/settings/thresholds');
-              },
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.crisis_alert, color: AppTheme.alert),
+                  title: const Text('Configure Smart Alerts'),
+                  subtitle: const Text('Adjust BPM thresholds & haptics'),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () {
+                    context.push('/settings/thresholds');
+                  },
+                ),
+                const Divider(height: 1, indent: 16),
+                ListTile(
+                  leading: const Icon(Icons.contact_phone, color: AppTheme.primary),
+                  title: const Text('Emergency Contacts'),
+                  subtitle: const Text('SOS SMS recipient list'),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () {
+                    context.push('/settings/emergency-contacts');
+                  },
+                ),
+              ],
             ),
           ).animate().fadeIn(delay: 280.ms).slideX(begin: -0.05),
 

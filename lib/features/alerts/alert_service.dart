@@ -8,6 +8,7 @@ import '../../core/models/vitals_frame.dart';
 import '../../core/services/mqtt_service.dart';
 import '../../core/services/storage_service.dart';
 import 'alert_threshold_model.dart';
+import 'emergency_sos_controller.dart';
 
 class AlertTriggeredEvent {
   final int bpm;
@@ -62,6 +63,10 @@ class AlertService {
   // Throttling constraints
   DateTime? _lastAlertTime;
 
+  // SOS persistence logic (>180 BPM for 30 seconds)
+  DateTime? _sosHighStart;
+  bool _sosTriggeredForIncident = false;
+
   AlertService(this.ref);
 
   Stream<AlertTriggeredEvent> get eventStream => _eventController.stream;
@@ -73,6 +78,8 @@ class AlertService {
   Future<void> checkThresholds(VitalsFrame frame) async {
     // Safety check: if the stream invokes us after dispose, abort
     if (_eventController.isClosed) return;
+
+    _checkEmergencySos(frame);
 
     final thresholds = await ref.read(alertThresholdsProvider.future).catchError((_) => AlertThresholdModel());
 
@@ -90,6 +97,30 @@ class AlertService {
         _lastAlertTime = now;
         _triggerAlert(frame.bpm, alertReason, thresholds);
       }
+    }
+  }
+
+  void _checkEmergencySos(VitalsFrame frame) {
+    final now = DateTime.now().toUtc();
+    final isHigh = frame.bpm > 180;
+
+    if (!isHigh) {
+      _sosHighStart = null;
+      _sosTriggeredForIncident = false;
+      return;
+    }
+
+    _sosHighStart ??= now;
+    final elapsed = now.difference(_sosHighStart!);
+    if (!_sosTriggeredForIncident && elapsed >= const Duration(seconds: 30)) {
+      _sosTriggeredForIncident = true;
+      ref.read(emergencySosControllerProvider.notifier).trigger(
+            EmergencySosEvent(
+              deviceId: frame.deviceId,
+              bpm: frame.bpm,
+              triggeredAt: now,
+            ),
+          );
     }
   }
 
