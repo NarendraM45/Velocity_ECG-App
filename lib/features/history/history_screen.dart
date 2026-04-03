@@ -8,6 +8,7 @@ import '../../widgets/ecg_sparkline_painter.dart';
 import 'history_detail_screen.dart';
 import '../anomaly/anomaly_replay_screen.dart';
 import 'session_compare_screen.dart';
+import '../export/qr_share_screen.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -60,6 +61,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 icon: const Icon(Icons.close),
                 onPressed: _clearSelection,
               ),
+            IconButton(
+              icon: const Icon(Icons.qr_code_scanner),
+              tooltip: 'Import Session QR',
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const QrShareScreen.scan()),
+                );
+              },
+            ),
             IconButton(
                icon: const Icon(Icons.delete_sweep, color: AppTheme.alert),
                tooltip: 'Clear All',
@@ -154,6 +165,12 @@ class _SessionsListView extends ConsumerWidget {
                 const Text(
                   'No sessions recorded yet',
                   style: TextStyle(color: AppTheme.textSecondary, fontSize: 16, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Start live monitoring to capture your first clinical timeline.',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                  textAlign: TextAlign.center,
                 ),
               ].animate(interval: 100.ms).fadeIn().slideY(begin: 0.2),
             ),
@@ -251,6 +268,23 @@ class _SessionsListView extends ConsumerWidget {
                               ),
                             ),
                           const SizedBox(width: 8),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => QrShareScreen.share(session: s)),
+                                );
+                              },
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(Icons.qr_code_2, size: 20, color: AppTheme.primary),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           const Icon(Icons.chevron_right, size: 20, color: AppTheme.textSecondary),
                         ],
                       ),
@@ -291,8 +325,32 @@ class _AnomalyClipsView extends ConsumerWidget {
     return anomaliesAsync.when(
       data: (clips) {
         if (clips.isEmpty) {
-          return const Center(
-            child: Text('No anomaly clips automatically captured yet.', style: TextStyle(color: AppTheme.textSecondary)),
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: AppTheme.warning.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.warning_amber_rounded, color: AppTheme.warning, size: 36),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'No anomaly clips captured yet.',
+                  style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Clips auto-save when rhythm classification is not Normal.',
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.12),
           );
         }
         return ListView.builder(

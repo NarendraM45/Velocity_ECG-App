@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../../core/services/mqtt_service.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../widgets/odometer_widget.dart';
 
 class BpmCard extends ConsumerWidget {
   const BpmCard({super.key});
@@ -109,15 +110,23 @@ class BpmCard extends ConsumerWidget {
                             Container(
                               width: 58,
                               alignment: Alignment.bottomLeft,
-                              child: Text(
-                                bpm == 0 ? '--' : bpm.toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.visible,
-                                style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
+                              child: bpm == 0
+                                  ? Text(
+                                      '--',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.visible,
+                                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                                            color: Theme.of(context).colorScheme.onSurface,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    )
+                                  : OdometerWidget(
+                                      value: bpm,
+                                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                                            color: Theme.of(context).colorScheme.onSurface,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
                             ),
                             Container(
                               width: 30,

@@ -97,44 +97,82 @@ class MonitorScreen extends StatelessWidget {
         ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              // ECG waveform — main visual, enters with a fade + slight scale
-              Expanded(
-                flex: 2,
-                child: const LiveEcgCard()
-                    .animate()
-                    .fadeIn(duration: 500.ms)
-                    .scaleXY(begin: 0.98, end: 1.0, duration: 500.ms, curve: Curves.easeOutCubic),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                children: [
+                  // ECG waveform — main visual, enters with a fade + slight scale
+                  Expanded(
+                    flex: 2,
+                    child: const LiveEcgCard()
+                        .animate()
+                        .fadeIn(duration: 500.ms)
+                        .scaleXY(begin: 0.98, end: 1.0, duration: 500.ms, curve: Curves.easeOutCubic),
+                  ),
+                  const SizedBox(height: 16),
+                  // BPM + Security cards stagger in from left and right
+                  Expanded(
+                    flex: 1,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: const BpmCard()
+                              .animate()
+                              .fadeIn(delay: 200.ms, duration: 500.ms)
+                              .slideX(begin: -0.1, end: 0, delay: 200.ms, duration: 400.ms, curve: Curves.easeOutCubic),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: const SecurityCard()
+                              .animate()
+                              .fadeIn(delay: 350.ms, duration: 500.ms)
+                              .slideX(begin: 0.1, end: 0, delay: 350.ms, duration: 400.ms, curve: Curves.easeOutCubic),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              // BPM + Security cards stagger in from left and right
-              Expanded(
-                flex: 1,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: const BpmCard()
-                          .animate()
-                          .fadeIn(delay: 200.ms, duration: 500.ms)
-                          .slideX(begin: -0.1, end: 0, delay: 200.ms, duration: 400.ms, curve: Curves.easeOutCubic),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: const SecurityCard()
-                          .animate()
-                          .fadeIn(delay: 350.ms, duration: 500.ms)
-                          .slideX(begin: 0.1, end: 0, delay: 350.ms, duration: 400.ms, curve: Curves.easeOutCubic),
-                    ),
-                  ],
+            ),
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.03,
+                  child: _ScanlineOverlay(),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _ScanlineOverlay extends StatelessWidget {
+  const _ScanlineOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _ScanlinePainter(),
+      size: Size.infinite,
+    );
+  }
+}
+
+class _ScanlinePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white;
+    const spacing = 4.0;
+    for (double y = 0; y < size.height; y += spacing) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

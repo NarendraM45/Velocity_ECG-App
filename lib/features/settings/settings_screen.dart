@@ -8,6 +8,7 @@ import '../../core/providers/auth_provider.dart';
 import '../../core/services/mqtt_service.dart';
 import '../alerts/emergency_sos_controller.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../widgets/hud_toast.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -152,10 +153,15 @@ class SettingsScreen extends ConsumerWidget {
                               _BrokerIpField(
                                 initialValue: brokerIp,
                                 onSave: (ip) async {
+                                  final messenger = ScaffoldMessenger.of(context);
                                   await ref.read(mqttBrokerIpProvider.notifier).update(ip);
+                                  if (!context.mounted) return;
                                   ref.read(mqttServiceProvider.notifier).reconnect();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Broker IP updated. Reconnecting...')),
+                                  messenger.hideCurrentSnackBar();
+                                  HudToast.show(
+                                    context,
+                                    message: 'Broker IP updated. Reconnecting...',
+                                    type: HudToastType.info,
                                   );
                                 },
                               ),
@@ -267,8 +273,10 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     onPressed: () {
                       ref.read(mqttServiceProvider.notifier).resetBinding();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Device binding cleared.')),
+                      HudToast.show(
+                        context,
+                        message: 'Device binding cleared.',
+                        type: HudToastType.warning,
                       );
                     },
                   ),
