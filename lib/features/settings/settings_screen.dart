@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/providers/settings_provider.dart';
 import '../../core/providers/auth_provider.dart';
@@ -188,6 +189,22 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ).animate().fadeIn(delay: 200.ms).slideX(begin: -0.05),
+
+          const SizedBox(height: 20),
+
+          // ── Alerts ───────────────────────────────────────────────────────────
+          const _Section(title: 'ALERTS & THRESHOLDS', delay: 280),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.crisis_alert, color: AppTheme.alert),
+              title: const Text('Configure Smart Alerts'),
+              subtitle: const Text('Adjust BPM thresholds & haptics'),
+              trailing: const Icon(Icons.chevron_right, size: 20),
+              onTap: () {
+                context.push('/settings/thresholds');
+              },
+            ),
+          ).animate().fadeIn(delay: 280.ms).slideX(begin: -0.05),
 
           const SizedBox(height: 20),
 

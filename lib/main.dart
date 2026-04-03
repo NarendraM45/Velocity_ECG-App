@@ -7,12 +7,14 @@ import 'package:go_router/go_router.dart';
 import 'package:isar/isar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'shared/theme/app_theme.dart';
 import 'features/monitor/monitor_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/alerts/threshold_settings_screen.dart';
 import 'widgets/connectivity_status_bar.dart';
 
 // Auth screens
@@ -20,6 +22,7 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'features/auth/register_screen.dart';
 
+import 'features/alerts/alert_threshold_model.dart';
 import 'core/services/storage_service.dart';
 import 'core/models/ecg_session.dart';
 import 'core/models/user.dart';
@@ -45,9 +48,19 @@ void main() async {
   // Initialize Firebase
   await Firebase.initializeApp();
 
+  // Initialize Local Notifications
+  final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+      FlutterLocalNotificationsPlugin();
+  const AndroidInitializationSettings initializationSettingsAndroid =
+      AndroidInitializationSettings('@mipmap/ic_launcher');
+  const InitializationSettings initializationSettings = InitializationSettings(
+    android: initializationSettingsAndroid,
+  );
+  await flutterLocalNotificationsPlugin.initialize(initializationSettings);
+
   final dir = await getApplicationDocumentsDirectory();
   final isar = await Isar.open(
-    [EcgSessionSchema, UserSchema],
+    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema],
     directory: dir.path,
   );
 
@@ -183,6 +196,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (_, state) => _buildFadeSlideTransition(
               key: state.pageKey,
               child: const SettingsScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings/thresholds',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const ThresholdSettingsScreen(),
             ),
           ),
         ],

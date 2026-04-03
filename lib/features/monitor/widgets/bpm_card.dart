@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -54,87 +55,170 @@ class BpmCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // Animated pulsing heart
-                Icon(
-                  Icons.favorite,
-                  color: color,
-                  size: 36,
-                )
-                    .animate(onPlay: (controller) => controller.repeat(), key: ValueKey(msPulse))
-                    .scale(
-                      duration: Duration(milliseconds: msPulse ~/ 2),
-                      begin: const Offset(1.0, 1.0),
-                      end: const Offset(1.25, 1.25),
-                      curve: Curves.easeOut,
-                    )
-                    .then()
-                    .scale(
-                      duration: Duration(milliseconds: msPulse ~/ 2),
-                      begin: const Offset(1.25, 1.25),
-                      end: const Offset(1.0, 1.0),
-                      curve: Curves.easeIn,
-                    ),
-                const SizedBox(width: 10),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  transitionBuilder: (child, anim) {
-                    return SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.3),
-                        end: Offset.zero,
-                      ).animate(anim),
-                      child: FadeTransition(opacity: anim, child: child),
-                    );
-                  },
-                  child: Text(
-                    bpm == 0 ? '--' : bpm.toString(),
-                    key: ValueKey(bpm),
-                    style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: Text(
-                    'BPM',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppTheme.textSecondary,
+              Expanded(
+                child: Center(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // The Calm Zone Sweep Arc
+                      SizedBox(
+                        width: 140,
+                        height: 140,
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0, end: bpm.toDouble()),
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, child) {
+                            return CustomPaint(
+                              painter: _CalmZoneArcPainter(
+                                bpm: value,
+                                color: color,
+                              ),
+                            );
+                          },
                         ),
+                      ),
+                      // Constrain the row to the arc size so it centers cleanly
+                      SizedBox(
+                        width: 140, 
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Container(
+                              width: 32,
+                              alignment: Alignment.centerRight,
+                              child: Icon(Icons.favorite, color: color, size: 28)
+                                  .animate(onPlay: (c) => c.repeat())
+                                  .scale(
+                                    duration: Duration(milliseconds: msPulse ~/ 2),
+                                    begin: const Offset(1.0, 1.0),
+                                    end: const Offset(1.25, 1.25),
+                                    curve: Curves.easeOut,
+                                  )
+                                  .then()
+                                  .scale(
+                                    duration: Duration(milliseconds: msPulse ~/ 2),
+                                    begin: const Offset(1.25, 1.25),
+                                    end: const Offset(1.0, 1.0),
+                                    curve: Curves.easeIn,
+                                  ),
+                            ),
+                            const SizedBox(width: 4),
+                            Container(
+                              width: 58,
+                              alignment: Alignment.bottomLeft,
+                              child: Text(
+                                bpm == 0 ? '--' : bpm.toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.visible,
+                                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 30,
+                              alignment: Alignment.bottomLeft,
+                              padding: const EdgeInsets.only(bottom: 6.0),
+                              child: Text(
+                                'BPM',
+                                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                      color: AppTheme.textSecondary,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-            const Spacer(),
-            // Status badge with animated color
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeInOut,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: color.withValues(alpha: 0.3)),
               ),
-              child: Text(
-                bpm == 0 ? 'WAITING' : (isNormal ? 'NORMAL SINUS' : 'ABNORMAL'),
-                style: TextStyle(
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
-                  letterSpacing: 1,
+              const SizedBox(height: 8),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 500),
+                curve: Curves.easeInOut,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: color.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  bpm == 0 ? 'WAITING' : (isNormal ? 'NORMAL SINUS' : 'ABNORMAL'),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 10,
+                    letterSpacing: 1,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      );
+  }
+}
+
+class _CalmZoneArcPainter extends CustomPainter {
+  final double bpm;
+  final Color color;
+
+  _CalmZoneArcPainter({required this.bpm, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = min(size.width / 2, size.height / 2);
+
+    // Draw background track (270 degrees)
+    final trackPaint = Paint()
+      ..color = AppTheme.textSecondary.withValues(alpha: 0.1)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+
+    // Start angle: bottom-leftish (-225 degrees)
+    // Sweep: 270 degrees
+    const startAngle = 135 * (pi / 180);
+    const sweepAngle = 270 * (pi / 180);
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      startAngle,
+      sweepAngle,
+      false,
+      trackPaint,
     );
+
+    // Draw active arc
+    if (bpm > 0) {
+      final activePaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 2);
+
+      // Max scale at 200 BPM
+      final fraction = (bpm / 200).clamp(0.0, 1.0);
+      final activeSweep = sweepAngle * fraction;
+
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        startAngle,
+        activeSweep,
+        false,
+        activePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalmZoneArcPainter oldDelegate) {
+    return oldDelegate.bpm != bpm || oldDelegate.color != color;
   }
 }
