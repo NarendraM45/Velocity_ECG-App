@@ -6,11 +6,15 @@ class EcgPainter extends CustomPainter {
   final List<double> data;
   final int currentIndex;
   final int sweepWidth; 
+  final Color? colorOverride;
+  final Color? gridColorOverride;
 
   EcgPainter({
     required this.data,
     required this.currentIndex,
     required this.sweepWidth,
+    this.colorOverride,
+    this.gridColorOverride,
   });
 
   @override
@@ -27,7 +31,7 @@ class EcgPainter extends CustomPainter {
 
     // Glow effect under the trace
     final glowPaint = Paint()
-      ..color = const Color(0xFF00FF88).withValues(alpha: 0.08)
+      ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.08)
       ..strokeWidth = 8.0
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
@@ -65,10 +69,14 @@ class EcgPainter extends CustomPainter {
     // Draw glow first, then the crisp line on top
     canvas.drawPath(path, glowPaint);
 
-    // Gradient along the trace using a shader
-    paint.shader = const LinearGradient(
-      colors: [Color(0xFF00FF88), Color(0xFF00D4FF)],
-    ).createShader(Offset.zero & size);
+    // Gradient along the trace using a shader, or a solid color if overridden
+    if (colorOverride != null) {
+      paint.color = colorOverride!;
+    } else {
+      paint.shader = const LinearGradient(
+        colors: [Color(0xFF00FF88), Color(0xFF00D4FF)],
+      ).createShader(Offset.zero & size);
+    }
     canvas.drawPath(path, paint);
 
     // Leading dot with bloom
@@ -81,7 +89,7 @@ class EcgPainter extends CustomPainter {
         Offset(headX, headY),
         8.0,
         Paint()
-          ..color = const Color(0xFF00FF88).withValues(alpha: 0.2)
+          ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.2)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0),
       );
 
@@ -98,12 +106,14 @@ class EcgPainter extends CustomPainter {
 
   void _drawGrid(Canvas canvas, Size size) {
     final minorPaint = Paint()
-      ..color = AppTheme.gridLineMinor
+      ..color = gridColorOverride != null 
+          ? gridColorOverride!.withValues(alpha: 0.5)
+          : AppTheme.gridLineMinor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.5;
 
     final majorPaint = Paint()
-      ..color = AppTheme.gridLineMajor
+      ..color = gridColorOverride ?? AppTheme.gridLineMajor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 

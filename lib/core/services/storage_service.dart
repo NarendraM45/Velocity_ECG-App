@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar/isar.dart';
 
 import '../models/ecg_session.dart';
+import '../../features/anomaly/models/anomaly_clip.dart';
 
 // 1. The root database instance provider. Initialized synchronously in main.dart
 final isarProvider = Provider<Isar>((ref) => throw UnimplementedError("isar initialized in main.dart"));
@@ -22,9 +23,14 @@ class StorageService {
     return isar.ecgSessions.where().sortByStartTimeDesc().findAll();
   }
 
+  Future<List<AnomalyClip>> getAllAnomalyClips() async {
+    return isar.anomalyClips.where().sortByTimestampDesc().findAll();
+  }
+
   Future<void> clearAll() async {
     await isar.writeTxn(() async {
       await isar.ecgSessions.clear();
+      await isar.anomalyClips.clear();
     });
   }
 }
@@ -35,8 +41,13 @@ final storageServiceProvider = Provider<StorageService>((ref) {
   return StorageService(isar);
 });
 
-// 4. A FutureProvider specifically for UI consumption of the sessions list
+// 4. FutureProviders specifically for UI consumption
 final sessionsListProvider = FutureProvider.autoDispose<List<EcgSession>>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getAllSessions();
+});
+
+final anomalyClipsListProvider = FutureProvider.autoDispose<List<AnomalyClip>>((ref) {
+  final service = ref.watch(storageServiceProvider);
+  return service.getAllAnomalyClips();
 });

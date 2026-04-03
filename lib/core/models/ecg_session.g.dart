@@ -76,6 +76,11 @@ const EcgSessionSchema = CollectionSchema(
       id: 11,
       name: r'totalAnomalies',
       type: IsarType.long,
+    ),
+    r'trendlineData': PropertySchema(
+      id: 12,
+      name: r'trendlineData',
+      type: IsarType.doubleList,
     )
   },
   estimateSize: _ecgSessionEstimateSize,
@@ -120,6 +125,7 @@ int _ecgSessionEstimateSize(
   }
   bytesCount += 3 + object.deviceId.length * 3;
   bytesCount += 3 + object.dominantArrhythmia.length * 3;
+  bytesCount += 3 + object.trendlineData.length * 8;
   return bytesCount;
 }
 
@@ -141,6 +147,7 @@ void _ecgSessionSerialize(
   writer.writeBool(offsets[9], object.securityCompromised);
   writer.writeDateTime(offsets[10], object.startTime);
   writer.writeLong(offsets[11], object.totalAnomalies);
+  writer.writeDoubleList(offsets[12], object.trendlineData);
 }
 
 EcgSession _ecgSessionDeserialize(
@@ -163,6 +170,7 @@ EcgSession _ecgSessionDeserialize(
   object.securityCompromised = reader.readBool(offsets[9]);
   object.startTime = reader.readDateTime(offsets[10]);
   object.totalAnomalies = reader.readLong(offsets[11]);
+  object.trendlineData = reader.readDoubleList(offsets[12]) ?? [];
   return object;
 }
 
@@ -197,6 +205,8 @@ P _ecgSessionDeserializeProp<P>(
       return (reader.readDateTime(offset)) as P;
     case 11:
       return (reader.readLong(offset)) as P;
+    case 12:
+      return (reader.readDoubleList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
   }
@@ -1366,6 +1376,161 @@ extension EcgSessionQueryFilter
       ));
     });
   }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataElementEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'trendlineData',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataElementGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'trendlineData',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataElementLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'trendlineData',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataElementBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'trendlineData',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        0,
+        true,
+        0,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        0,
+        false,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      trendlineDataLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'trendlineData',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
 }
 
 extension EcgSessionQueryObject
@@ -1773,6 +1938,12 @@ extension EcgSessionQueryWhereDistinct
       return query.addDistinctBy(r'totalAnomalies');
     });
   }
+
+  QueryBuilder<EcgSession, EcgSession, QDistinct> distinctByTrendlineData() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'trendlineData');
+    });
+  }
 }
 
 extension EcgSessionQueryProperty
@@ -1854,6 +2025,13 @@ extension EcgSessionQueryProperty
   QueryBuilder<EcgSession, int, QQueryOperations> totalAnomaliesProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'totalAnomalies');
+    });
+  }
+
+  QueryBuilder<EcgSession, List<double>, QQueryOperations>
+      trendlineDataProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'trendlineData');
     });
   }
 }

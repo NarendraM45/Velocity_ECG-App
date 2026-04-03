@@ -22,7 +22,9 @@ import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'features/auth/register_screen.dart';
 
+import 'features/anomaly/services/anomaly_capture_service.dart';
 import 'features/alerts/alert_threshold_model.dart';
+import 'features/anomaly/models/anomaly_clip.dart';
 import 'core/services/storage_service.dart';
 import 'core/models/ecg_session.dart';
 import 'core/models/user.dart';
@@ -60,7 +62,7 @@ void main() async {
 
   final dir = await getApplicationDocumentsDirectory();
   final isar = await Isar.open(
-    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema],
+    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema, AnomalyClipSchema],
     directory: dir.path,
   );
 
@@ -219,6 +221,9 @@ class EcgSuasApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     final router = ref.watch(routerProvider);
+
+    // Initialize core background services
+    ref.watch(anomalyCaptureServiceProvider);
 
     return MaterialApp.router(
       title: 'ECG-SUAS',

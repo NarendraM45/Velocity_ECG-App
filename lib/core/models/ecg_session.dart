@@ -33,5 +33,8 @@ class EcgSession {
   // Total raw frames processed before aggregation
   int framesProcessed = 0;
 
+  // Downsampled trace points for fast rendering in History and Compare screens
+  List<double> trendlineData = [];
+
   EcgSession();
 }
