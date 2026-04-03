@@ -13,6 +13,7 @@ import 'features/monitor/monitor_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'widgets/connectivity_status_bar.dart';
 
 // Auth screens
 import 'features/auth/login_screen.dart';
@@ -382,11 +383,18 @@ class _ScaffoldWithBottomNavBarState extends State<_ScaffoldWithBottomNavBar> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: widget.child,
+      body: Column(
+        children: [
+          const SafeArea(bottom: false, child: ConnectivityStatusBar()),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: widget.child,
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
