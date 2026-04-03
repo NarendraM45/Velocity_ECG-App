@@ -1,4 +1,4 @@
-# ESG SUAS Real-time Monitor
+# ECG SUAS Real-time Monitor
 
 ## Documentation
 - [Security Model Configuration (mTLS/Encryption)](security.md)
