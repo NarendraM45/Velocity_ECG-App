@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/settings_provider.dart';
+import '../../core/providers/auth_provider.dart';
 import '../../core/services/mqtt_service.dart';
 import '../../shared/theme/app_theme.dart';
 
@@ -15,8 +16,10 @@ class SettingsScreen extends ConsumerWidget {
     final useMock = ref.watch(useMockDataProvider);
     final brokerIp = ref.watch(mqttBrokerIpProvider);
     final mqttState = ref.watch(mqttServiceProvider);
+    final authState = ref.watch(authProvider);
 
     final isDark = themeMode == ThemeMode.dark;
+    final user = authState.user;
 
     return Scaffold(
       appBar: AppBar(title: const Text('SETTINGS')),
@@ -24,7 +27,7 @@ class SettingsScreen extends ConsumerWidget {
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          // ── User Profile (placeholder until Firebase is ready) ──────────
+          // ── User Profile ───────────────────────────────────────────────────
           const _Section(title: 'USER PROFILE', delay: 0),
           Card(
             child: Padding(
@@ -49,25 +52,43 @@ class SettingsScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Guest User',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        Text(
+                          user?.name.isNotEmpty == true ? user!.name : 'Guest User',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                         ),
                         const SizedBox(height: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.warning.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppTheme.warning.withValues(alpha: 0.3)),
-                          ),
-                          child: const Text(
-                            'Login available soon',
-                            style: TextStyle(color: AppTheme.warning, fontSize: 11, fontWeight: FontWeight.w600),
-                          ),
+                        Text(
+                          user?.phone ?? 'Not logged in',
+                          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.logout, color: AppTheme.alert),
+                    tooltip: 'Logout',
+                    onPressed: () {
+                      showDialog(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Logout?'),
+                          content: const Text('Are you sure you want to log out? Local data will be preserved.'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                ref.read(authProvider.notifier).logout();
+                                Navigator.pop(ctx);
+                              },
+                              child: const Text('Logout', style: TextStyle(color: AppTheme.alert)),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -127,7 +148,13 @@ class SettingsScreen extends ConsumerWidget {
                               const SizedBox(height: 8),
                               _BrokerIpField(
                                 initialValue: brokerIp,
-                                onSave: (ip) => ref.read(mqttBrokerIpProvider.notifier).update(ip),
+                                onSave: (ip) async {
+                                  await ref.read(mqttBrokerIpProvider.notifier).update(ip);
+                                  ref.read(mqttServiceProvider.notifier).reconnect();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Broker IP updated. Reconnecting...')),
+                                  );
+                                },
                               ),
                               const SizedBox(height: 8),
                               Row(
@@ -209,7 +236,7 @@ class SettingsScreen extends ConsumerWidget {
                   _InfoRow('Protocol', 'MQTT QoS 0/1'),
                   _InfoRow('Render', '60fps CustomPainter'),
                   _InfoRow('Architecture', 'Riverpod + Isar + GoRouter'),
-                  _InfoRow('Auth', 'Firebase (coming soon)'),
+                  _InfoRow('Auth', 'Firebase Phone Auth'),
                 ],
               ),
             ),

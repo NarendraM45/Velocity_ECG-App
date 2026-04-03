@@ -87,17 +87,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
         phoneNumber: phone,
         timeout: const Duration(seconds: 60),
         verificationCompleted: (fb_auth.PhoneAuthCredential credential) async {
+          debugPrint('✅ [DEBUG - verificationCompleted] Auto-resolution or instant validation worked!');
+          debugPrint('✅ [DEBUG] Credential provider: ${credential.providerId}');
           // Auto-resolution (on some Android devices)
           await _signInWithCredential(phone, credential);
         },
         verificationFailed: (fb_auth.FirebaseAuthException e) {
+          debugPrint('❌ [DEBUG - verificationFailed] Firebase rejected the SMS request.');
+          debugPrint('❌ [DEBUG] Error Code: ${e.code}');
+          debugPrint('❌ [DEBUG] Error Message: ${e.message}');
+          
+          if (e.code == 'invalid-phone-number') {
+            debugPrint('💡 Hint: The phone number format is wrong. Did you forget the +91?');
+          } else if (e.code == 'too-many-requests') {
+            debugPrint('💡 Hint: Firebase has rate-limited this device or phone number. Try again later or use a different real number.');
+          } else if (e.code == 'app-not-authorized') {
+            debugPrint('💡 Hint: App verification failed. This usually means your SHA-1/SHA-256 keys in Firebase do not match the keys used to build this specific APK, OR the Play Integrity API is not enabled in your Google Cloud Console.');
+          } else if (e.code == 'internal-error') {
+             debugPrint('💡 Hint: Often related to a missing or improperly configured Google Services JSON file, or a backend Firebase glitch.');
+          }
+
           state = state.copyWith(error: e.message ?? 'Verification failed');
         },
         codeSent: (String verificationId, int? resendToken) {
+          debugPrint('✅ [DEBUG - codeSent] Firebase successfully sent the SMS to the carrier!');
+          debugPrint('✅ [DEBUG] Verification ID: $verificationId');
+          debugPrint('✅ [DEBUG] Resend Token: $resendToken');
           // Code sent, waiting for user to enter it on the OTP screen
           state = state.copyWith(verificationId: verificationId);
         },
         codeAutoRetrievalTimeout: (String verificationId) {
+          debugPrint('⏳ [DEBUG - codeAutoRetrievalTimeout] Time ran out for the device to auto-read the SMS.');
+          debugPrint('⏳ [DEBUG] Verification ID: $verificationId');
           state = state.copyWith(verificationId: verificationId);
         },
       );

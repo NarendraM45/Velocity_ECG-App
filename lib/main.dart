@@ -1,5 +1,5 @@
-// Firebase imports kept for future use — do NOT remove
-// import 'package:firebase_core/firebase_core.dart';
+import 'dart:async';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,14 +13,17 @@ import 'features/monitor/monitor_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/reports/reports_screen.dart';
 import 'features/settings/settings_screen.dart';
-// Auth screens kept for future Firebase re-enablement
-// import 'features/auth/login_screen.dart';
-// import 'features/auth/otp_screen.dart';
-// import 'features/auth/register_screen.dart';
+
+// Auth screens
+import 'features/auth/login_screen.dart';
+import 'features/auth/otp_screen.dart';
+import 'features/auth/register_screen.dart';
+
 import 'core/services/storage_service.dart';
 import 'core/models/ecg_session.dart';
 import 'core/models/user.dart';
 import 'core/providers/settings_provider.dart';
+import 'core/providers/auth_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,8 +41,8 @@ void main() async {
     systemNavigationBarColor: Colors.black,
   ));
 
-  // Firebase disabled for now — re-enable when ready
-  // await Firebase.initializeApp();
+  // Initialize Firebase
+  await Firebase.initializeApp();
 
   final dir = await getApplicationDocumentsDirectory();
   final isar = await Isar.open(
@@ -76,16 +79,77 @@ CustomTransitionPage<void> _buildFadeSlideTransition({
   );
 }
 
+// ── Router Notifier for Auth ─────────────────────────────────────────────────
+class RouterNotifier extends ChangeNotifier {
+  final Ref _ref;
+  RouterNotifier(this._ref) {
+    _ref.listen<AuthState>(
+      authProvider,
+      (_, __) => notifyListeners(),
+    );
+  }
+}
+
 // ── Router Provider ──────────────────────────────────────────────────────────
 final routerProvider = Provider<GoRouter>((ref) {
+  final notifier = RouterNotifier(ref);
+
   return GoRouter(
     initialLocation: '/splash',
+    refreshListenable: notifier,
+    redirect: (context, state) {
+      final authState = ref.read(authProvider);
+      
+      final isAuth = authState.status == AuthStatus.authenticated;
+      final isUnknown = authState.status == AuthStatus.unknown;
+      
+      final loc = state.uri.toString();
+      final inSplash = loc == '/splash';
+      final inLogin = loc == '/login';
+      final inOtp = loc.startsWith('/otp');
+      final inRegister = loc.startsWith('/register');
+      final inAuthFlow = inLogin || inOtp || inRegister;
+
+      // Until status is known, let it sit on splash
+      if (isUnknown) return inSplash ? null : '/splash';
+
+      if (inSplash && !isUnknown) {
+        if (isAuth) return '/monitor';
+        return '/login';
+      }
+
+      if (!isAuth && !inAuthFlow) return '/login';
+      if (isAuth && inAuthFlow) return '/monitor';
+
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/splash',
         pageBuilder: (_, state) => _buildFadeSlideTransition(
           key: state.pageKey,
           child: const _SplashScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/login',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: const LoginScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/otp',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: OtpScreen(phone: state.extra as String),
+        ),
+      ),
+      GoRoute(
+        path: '/register',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: RegisterScreen(phone: state.extra as String),
         ),
       ),
       // Main app shell with animated transitions
@@ -136,7 +200,7 @@ class EcgSuasApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
-      title: 'ESG-SUAS ECG Monitor',
+      title: 'ECG-SUAS',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: themeMode,
@@ -158,9 +222,14 @@ class _SplashScreenState extends State<_SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // Navigate to monitor after splash animation completes
+    // After splash, router redirect takes over based on auth state
     Future.delayed(const Duration(milliseconds: 2800), () {
-      if (mounted) context.go('/monitor');
+      if (mounted) {
+        // Just trigger a rebuild on the outermost router scope; 
+        // GoRouter redirect logic handles /login vs /monitor.
+        // We use context.go to ensure redirect triggers if we are stuck on /splash
+        context.go('/monitor'); 
+      }
     });
   }
 
@@ -183,7 +252,6 @@ class _SplashScreenState extends State<_SplashScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Pulsing logo with glow
               Hero(
                 tag: 'app_logo',
                 child: Container(
@@ -229,7 +297,6 @@ class _SplashScreenState extends State<_SplashScreen> {
 
               const SizedBox(height: 40),
 
-              // App title
               Text(
                 'ECG-SUAS',
                 style: Theme.of(context).textTheme.headlineLarge?.copyWith(
@@ -251,7 +318,6 @@ class _SplashScreenState extends State<_SplashScreen> {
 
               const SizedBox(height: 48),
 
-              // Loading indicator with shimmer
               SizedBox(
                 width: 200,
                 child: ClipRRect(

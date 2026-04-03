@@ -1,0 +1,655 @@
+/*
+ * Smart ECG Monitor — MQTT Edition (Production Fix v5)
+ * =====================================================
+ *
+ * v5 ADDITION — Pan-Tompkins Searchback:
+ *
+ *  If the system runs 1.66× the current mean RR without detecting a beat,
+ *  it searches back through recent integrated peaks to find the largest
+ *  one that exceeded threshold/2 (the "searchback threshold"). The largest
+ *  candidate is accepted as the missed QRS. This handles:
+ *    - T-wave-as-QRS: real QRS was smaller than T-wave due to lead placement
+ *    - Missed beats: signal briefly dropped below threshold
+ *    - Low-amplitude QRS complexes (elderly patients, obesity, pericardial effusion)
+ *
+ * [FIX-12] *** SEARCHBACK per Pan-Tompkins Section III-E ***
+ *   - Peak history ring buffer: stores (integrated value, timestamp) for last
+ *     PEAK_BUF samples that exceeded threshold/2
+ *   - Timeout: if elapsed(lastBeat) > 1.66 * medianRR (or 1.66s during startup),
+ *     scan history for the largest peak since lastBeat
+ *   - On searchback acceptance: log "🔍 Searchback" so you can see it triggering
+ *   - After searchback, lastBeat is set to the historical peak time (not now),
+ *     keeping RR intervals accurate
+ *
+ * [FIX-13] *** PEAK HOLD — report peak integrated value per beat, not instant ***
+ *   - previousBeatPeak now stores the maximum integrated value seen in the
+ *     window [lastBeat, now], not just the first-crossing value
+ *   - Makes T-wave discriminator more reliable: compares T-wave to true QRS peak,
+ *     not to wherever the signal happened to be when threshold was first crossed
+ *
+ * v4 changes preserved (adaptive T-wave window, lastMedianRR).
+ * All prior fixes preserved.
+ *
+ * Complete fix history:
+ *  [FIX-1]  LP filter 0.1→0.5 (cutoff 1.7→11 Hz)
+ *  [FIX-2]  MWI coeff 0.15→0.0667 (window 70→150 ms)
+ *  [FIX-3]  Threshold training frozen during warmup
+ *  [FIX-4]  Outlier rejection burn-in (6 beats)
+ *  [FIX-5]  rrBuf+rrIdx zeroed on leads-off
+ *  [FIX-6]  Hard refractory 200 ms
+ *  [FIX-7]  Signal quality variance monitor
+ *  [FIX-8]  T-wave amplitude discriminator (< 65% lastQrsPeak → reject)
+ *  [FIX-9]  Two-zone refractory structure
+ *  [FIX-10] Adaptive T-wave window (0.55 × medianRR)
+ *  [FIX-11] lastMedianRR state variable
+ *  [FIX-12] Searchback for missed/low-amplitude QRS          ← v5
+ *  [FIX-13] Peak-hold for lastQrsPeak (max in window)        ← v5
+ */
+
+#include <Wire.h>
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <algorithm>
+#include <esp_task_wdt.h>
+#include <time.h>
+#include <esp_mac.h>
+
+/* ── OLED ──────────────────────────────────────────────────────────────────── */
+#define SCREEN_WIDTH  128
+#define SCREEN_HEIGHT  64
+#define OLED_RESET     -1
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+/* ── Credentials ───────────────────────────────────────────────────────────── */
+#ifndef WIFI_SSID
+  #define WIFI_SSID   "An"
+#endif
+#ifndef WIFI_PASS
+  #define WIFI_PASS   "123456789"
+#endif
+#ifndef MQTT_BROKER
+  #define MQTT_BROKER "10.12.117.24"
+#endif
+#ifndef MQTT_PORT
+  #define MQTT_PORT   1883
+#endif
+#ifndef MQTT_USER
+  #define MQTT_USER   "ecg_server"
+#endif
+#ifndef MQTT_PASS
+  #define MQTT_PASS   "serverpass123"
+#endif
+#define MQTT_KEEPALIVE_SEC 20
+
+/* ── NTP ───────────────────────────────────────────────────────────────────── */
+#define NTP_SERVER  "pool.ntp.org"
+#define NTP_GMT_OFF 19800
+#define NTP_DST_OFF 0
+
+/* ── Device identity ───────────────────────────────────────────────────────── */
+char DEVICE_ID[32];
+char TOPIC_RAW[64];
+char TOPIC_STATUS[64];
+char TOPIC_COMMANDS[64];
+
+/* ── MQTT ──────────────────────────────────────────────────────────────────── */
+WiFiClient   wifiClient;
+PubSubClient mqttClient(wifiClient);
+uint32_t     seqCounter = 0;
+
+/* ── ECG pins ──────────────────────────────────────────────────────────────── */
+const int ECG_PIN  = 34;
+const int LO_PLUS  =  4;
+const int LO_MINUS = 27;
+
+/* ── Timing ────────────────────────────────────────────────────────────────── */
+unsigned long lastSample    = 0;
+unsigned long lastSend      = 0;
+unsigned long startTime     = 0;
+unsigned long lastReconnect = 0;
+
+/* ── Pan-Tompkins filter state ─────────────────────────────────────────────── */
+float prevRaw    = 2048.0f;
+float hp         = 0.0f;
+float lp         = 0.0f;
+float prevLP     = 0.0f;
+float integrated = 0.0f;
+
+/* ── Adaptive threshold ────────────────────────────────────────────────────── */
+float spki       = 0.0f;
+float npki       = 0.0f;
+float threshold1 = 0.0f;
+
+/* ── [FIX-13] Peak hold ────────────────────────────────────────────────────── */
+// Max integrated value seen since the last accepted QRS.
+// Updated every sample while integrated > threshold1.
+// Reset to 0 when a QRS is accepted.
+// Used by T-wave discriminator so it always compares to the true QRS peak,
+// not just the value at the moment of first threshold crossing.
+float   currentWindowPeak = 0.0f;   // running max since last QRS
+float   lastQrsPeak       = 0.0f;   // peak of last accepted QRS beat
+
+/* ── Refractory / beat timing ──────────────────────────────────────────────── */
+const unsigned long REFRACTORY_HARD_MS  = 200;
+const unsigned long TWAVE_WINDOW_MIN_MS = 160;
+const unsigned long TWAVE_WINDOW_MAX_MS = 450;
+const float         TWAVE_RR_FRACTION   = 0.55f;
+
+unsigned long lastBeat  = 0;
+bool          firstBeat = true;
+const unsigned long WARMUP_MS = 3000;
+
+/* ── BPM smoothing ─────────────────────────────────────────────────────────── */
+#define BPM_BUF 6
+unsigned long rrBuf[BPM_BUF];
+int           rrIdx       = 0;
+int           rrValid     = 0;
+int           bpm         = 0;
+int           burnInBeats = 0;
+unsigned long lastMedianRR = 0;
+
+const float OUTLIER_TOL = 0.40f;
+
+/* ── [FIX-12] Searchback peak history ─────────────────────────────────────── */
+// Ring buffer of recent integrated peaks that exceeded threshold/2.
+// Each entry: (integrated value, millis timestamp).
+// Only stores local maxima — updated when integrated is rising and falls back.
+// Sized for 2 full seconds at 100 Hz = 200 samples (well beyond any plausible RR).
+#define PEAK_BUF 64
+struct PeakSample {
+  float         value;
+  unsigned long ts;
+};
+PeakSample peakHistory[PEAK_BUF];
+int         peakHead   = 0;   // next write index
+int         peakCount  = 0;   // valid entries (max PEAK_BUF)
+float       prevIntegrated = 0.0f;   // to detect local maxima
+
+// Searchback timeout: 1.66× medianRR, minimum 1660 ms (per Pan-Tompkins)
+const float         SEARCHBACK_FACTOR  = 1.66f;
+const unsigned long SEARCHBACK_MIN_MS  = 1660;
+
+/* ── Signal quality ────────────────────────────────────────────────────────── */
+#define SQ_WINDOW     100
+#define SQ_MIN_VAR    500.0f
+#define SQ_MAX_VAR    4000000.0f
+float sqMean   = 2048.0f;
+float sqVar    = 0.0f;
+int   sqCount  = 0;
+bool  signalOK = false;
+
+/* ── Utilities ─────────────────────────────────────────────────────────────── */
+inline unsigned long elapsed(unsigned long since, unsigned long now) {
+  return (now >= since) ? (now - since) : (0xFFFFFFFFUL - since + now + 1UL);
+}
+
+int medianBPM() {
+  if (rrValid == 0) return 0;
+  unsigned long tmp[BPM_BUF];
+  int count = rrValid;
+  int start = (rrIdx - count + BPM_BUF) % BPM_BUF;
+  for (int i = 0; i < count; i++) tmp[i] = rrBuf[(start + i) % BPM_BUF];
+  std::sort(tmp, tmp + count);
+  unsigned long med = (count % 2 == 0)
+    ? (tmp[count/2 - 1] + tmp[count/2]) / 2
+    : tmp[count / 2];
+  lastMedianRR = med;
+  return (int)(60000UL / med);
+}
+
+inline unsigned long twaveWindowMs() {
+  if (rrValid < 3 || lastMedianRR == 0) return TWAVE_WINDOW_MAX_MS;
+  unsigned long w = (unsigned long)(TWAVE_RR_FRACTION * (float)lastMedianRR);
+  if (w < TWAVE_WINDOW_MIN_MS) return TWAVE_WINDOW_MIN_MS;
+  if (w > TWAVE_WINDOW_MAX_MS) return TWAVE_WINDOW_MAX_MS;
+  return w;
+}
+
+inline unsigned long searchbackTimeoutMs() {
+  if (lastMedianRR == 0) return SEARCHBACK_MIN_MS;
+  unsigned long t = (unsigned long)(SEARCHBACK_FACTOR * (float)lastMedianRR);
+  return (t > SEARCHBACK_MIN_MS) ? t : SEARCHBACK_MIN_MS;
+}
+
+/* ── [FIX-12] Add a candidate peak to history ──────────────────────────────── */
+void recordPeak(float value, unsigned long ts) {
+  peakHistory[peakHead] = { value, ts };
+  peakHead = (peakHead + 1) % PEAK_BUF;
+  if (peakCount < PEAK_BUF) peakCount++;
+}
+
+/* ── [FIX-12] Search history for largest peak after a given timestamp ──────── */
+// Returns the best candidate index in peakHistory[] or -1 if none found.
+int searchbackBestPeak(unsigned long afterTs, float minValue) {
+  int   best    = -1;
+  float bestVal = minValue;
+  for (int i = 0; i < peakCount; i++) {
+    int idx = (peakHead - 1 - i + PEAK_BUF) % PEAK_BUF;
+    if (elapsed(afterTs, peakHistory[idx].ts) == 0 &&
+        peakHistory[idx].ts == afterTs) continue;
+    // only consider peaks after lastBeat
+    unsigned long age = elapsed(afterTs, peakHistory[idx].ts);
+    if (age > 0 && age < 3000) {   // within 3s
+      if (peakHistory[idx].value > bestVal) {
+        bestVal = peakHistory[idx].value;
+        best    = idx;
+      }
+    }
+  }
+  return best;
+}
+
+/* ── Accept a confirmed QRS (used for both normal and searchback paths) ─────── */
+// rr: R-R interval in ms, beatTime: when this beat actually occurred
+void acceptBeat(unsigned long rr, unsigned long beatTime) {
+  if (rr == 0) return;
+  int instantBPM = (int)(60000UL / rr);
+  if (instantBPM < 30 || instantBPM > 220) return;
+
+  bool accept = true;
+  if (burnInBeats >= BPM_BUF && bpm > 0) {
+    float ratio = (float)instantBPM / (float)bpm;
+    if (ratio > 1.0f + OUTLIER_TOL || ratio < 1.0f - OUTLIER_TOL) {
+      accept = false;
+      Serial.printf("⚠️  Outlier: inst=%d median=%d\n", instantBPM, bpm);
+    }
+  }
+  if (accept) {
+    rrBuf[rrIdx] = rr;
+    rrIdx = (rrIdx + 1) % BPM_BUF;
+    if (rrValid < BPM_BUF) rrValid++;
+    burnInBeats++;
+    bpm = medianBPM();
+  }
+  lastBeat = beatTime;
+}
+
+/* ── Signal quality ────────────────────────────────────────────────────────── */
+void updateSignalQuality(int raw) {
+  sqCount++;
+  float delta = (float)raw - sqMean;
+  sqMean += delta / (float)sqCount;
+  sqVar  += delta * ((float)raw - sqMean);
+  if (sqCount >= SQ_WINDOW) {
+    float variance = sqVar / (float)(sqCount - 1);
+    signalOK = (variance >= SQ_MIN_VAR && variance <= SQ_MAX_VAR);
+    Serial.printf("📊 SigQ var=%.0f → %s | medRR=%lu ms | twWin=%lu ms | sbTimeout=%lu ms\n",
+                  variance, signalOK ? "OK" : "POOR",
+                  lastMedianRR, twaveWindowMs(), searchbackTimeoutMs());
+    sqCount = 0; sqMean = (float)raw; sqVar = 0.0f;
+  }
+}
+
+/* ── OLED waveform ─────────────────────────────────────────────────────────── */
+int waveX     = 0;
+int prevWaveY = SCREEN_HEIGHT - 1;
+
+/* ── ASCON stub ────────────────────────────────────────────────────────────── */
+size_t ASCON_ENCRYPT(const char* in, size_t inLen, char* outBuf) {
+  memcpy(outBuf, in, inLen); outBuf[inLen] = '\0'; return inLen;
+}
+
+/* ── NTP ───────────────────────────────────────────────────────────────────── */
+uint64_t epochMs() {
+  struct tm ti;
+  if (!getLocalTime(&ti, 0)) return (uint64_t)millis();
+  return (uint64_t)mktime(&ti) * 1000ULL + (millis() % 1000ULL);
+}
+
+/* ── MQTT payload ──────────────────────────────────────────────────────────── */
+static char payloadBuf[256];
+static char encryptBuf[256];
+
+const char* buildPayload(int rawVal, int bpmVal, bool leadsOff, bool poorSig) {
+  seqCounter++;
+  int n = snprintf(payloadBuf, sizeof(payloadBuf),
+    "{\"device_id\":\"%s\",\"seq\":%lu,\"raw_value\":%d,\"bpm\":%d,"
+    "\"leads_off\":%s,\"poor_signal\":%s,\"ts\":%llu}",
+    DEVICE_ID, (unsigned long)seqCounter, rawVal, bpmVal,
+    leadsOff ? "true" : "false", poorSig ? "true" : "false",
+    (unsigned long long)epochMs());
+  if (n <= 0 || n >= (int)sizeof(payloadBuf)) return payloadBuf;
+  ASCON_ENCRYPT(payloadBuf, (size_t)n, encryptBuf);
+  return encryptBuf;
+}
+
+/* ── WiFi ──────────────────────────────────────────────────────────────────── */
+void setupWiFi() {
+  display.clearDisplay();
+  display.setTextSize(1); display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 0); display.println("Connecting WiFi..."); display.display();
+  WiFi.mode(WIFI_STA); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED) {
+    esp_task_wdt_reset(); delay(500); Serial.print(".");
+    if (++attempts > 40) { Serial.println("\n❌ WiFi timeout"); ESP.restart(); }
+  }
+  Serial.printf("\n✅ WiFi: %s\n", WiFi.localIP().toString().c_str());
+  configTime(NTP_GMT_OFF, NTP_DST_OFF, NTP_SERVER);
+  display.clearDisplay();
+  display.setCursor(0,  0); display.println("WiFi OK");
+  display.setCursor(0, 12); display.print(WiFi.localIP());
+  display.display(); delay(800);
+}
+
+/* ── MQTT callback ─────────────────────────────────────────────────────────── */
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  char msg[256];
+  size_t len = (length < sizeof(msg)-1) ? length : sizeof(msg)-1;
+  memcpy(msg, payload, len); msg[len] = '\0';
+  Serial.printf("📩 [%s]: %s\n", topic, msg);
+}
+
+/* ── MQTT connect ──────────────────────────────────────────────────────────── */
+bool mqttConnect() {
+  if (mqttClient.connected()) return true;
+  Serial.print("🔌 MQTT... ");
+  static char lwtBuf[128];
+  snprintf(lwtBuf, sizeof(lwtBuf),
+    "{\"device_id\":\"%s\",\"status\":\"offline\"}", DEVICE_ID);
+  const char* user = strlen(MQTT_USER) ? MQTT_USER : NULL;
+  const char* pass = strlen(MQTT_PASS) ? MQTT_PASS : NULL;
+  bool ok = mqttClient.connect(DEVICE_ID, user, pass, TOPIC_STATUS, 1, true, lwtBuf);
+  if (ok) {
+    Serial.println("✅");
+    static char onBuf[192];
+    snprintf(onBuf, sizeof(onBuf),
+      "{\"device_id\":\"%s\",\"status\":\"online\",\"ip\":\"%s\"}",
+      DEVICE_ID, WiFi.localIP().toString().c_str());
+    mqttClient.publish(TOPIC_STATUS, onBuf, true);
+    mqttClient.subscribe(TOPIC_COMMANDS);
+    display.fillRect(0, 0, SCREEN_WIDTH, 16, SSD1306_BLACK);
+    display.setCursor(0, 0); display.print("MQTT OK"); display.display();
+  } else {
+    Serial.printf("❌ state=%d\n", mqttClient.state());
+  }
+  return ok;
+}
+
+/* ── Full state reset ──────────────────────────────────────────────────────── */
+void resetState() {
+  prevRaw = 2048.0f; hp = 0; lp = 0; prevLP = 0; integrated = 0;
+  prevIntegrated = 0;
+  spki = 0; npki = 0; threshold1 = 0;
+  lastQrsPeak = 0.0f; currentWindowPeak = 0.0f;
+  lastMedianRR = 0; firstBeat = true;
+  memset(rrBuf, 0, sizeof(rrBuf));
+  rrIdx = 0; rrValid = 0; bpm = 0; burnInBeats = 0;
+  memset(peakHistory, 0, sizeof(peakHistory));
+  peakHead = 0; peakCount = 0;
+  sqCount = 0; sqMean = 2048.0f; sqVar = 0.0f; signalOK = false;
+  startTime = millis();
+}
+
+/* ── Setup ─────────────────────────────────────────────────────────────────── */
+void setup() {
+  Serial.begin(115200);
+  esp_task_wdt_config_t wdt_cfg = { .timeout_ms=30000, .idle_core_mask=0, .trigger_panic=true };
+  esp_task_wdt_init(&wdt_cfg); esp_task_wdt_add(NULL);
+  pinMode(LO_PLUS, INPUT); pinMode(LO_MINUS, INPUT);
+
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  snprintf(DEVICE_ID,      sizeof(DEVICE_ID),      "ESP32_ECG_%02X%02X%02X", mac[3], mac[4], mac[5]);
+  snprintf(TOPIC_RAW,      sizeof(TOPIC_RAW),       "ecg/device/%s/raw",      DEVICE_ID);
+  snprintf(TOPIC_STATUS,   sizeof(TOPIC_STATUS),    "ecg/device/%s/status",   DEVICE_ID);
+  snprintf(TOPIC_COMMANDS, sizeof(TOPIC_COMMANDS),  "ecg/device/%s/commands", DEVICE_ID);
+  Serial.printf("📋 %s\n📤 %s\n", DEVICE_ID, TOPIC_RAW);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("❌ SSD1306 failed");
+    while (1) { esp_task_wdt_reset(); }
+  }
+  display.clearDisplay(); display.setTextColor(SSD1306_WHITE);
+
+  setupWiFi();
+  mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
+  mqttClient.setCallback(mqttCallback);
+  mqttClient.setKeepAlive(MQTT_KEEPALIVE_SEC);
+  mqttClient.setBufferSize(1024);
+  mqttConnect();
+
+  display.clearDisplay();
+  display.setTextSize(1); display.setCursor(0,  0); display.println("ECG Monitor");
+  display.setCursor(0, 12);                         display.println("Calibrating...");
+  display.display();
+  startTime = millis();
+}
+
+/* ── Main loop ─────────────────────────────────────────────────────────────── */
+void loop() {
+  unsigned long now = millis();
+  esp_task_wdt_reset();
+
+  if (!mqttClient.connected()) {
+    if (elapsed(lastReconnect, now) >= 5000) {
+      lastReconnect = now;
+      display.fillRect(0, 0, SCREEN_WIDTH, 16, SSD1306_BLACK);
+      display.setTextSize(1); display.setCursor(0, 0);
+      display.print("MQTT reconnecting"); display.display();
+      mqttConnect();
+    }
+  }
+  mqttClient.loop();
+
+  if (elapsed(lastSample, now) < 10) return;
+  lastSample = now;
+
+  // ── Leads-off ─────────────────────────────────────────────────────────────
+  if (digitalRead(LO_PLUS) || digitalRead(LO_MINUS)) {
+    resetState();
+    display.clearDisplay();
+    display.setTextSize(2); display.setCursor(8, 20); display.println("LEADS OFF");
+    display.display();
+    if (mqttClient.connected() && elapsed(lastSend, now) >= 200) {
+      lastSend = now;
+      mqttClient.publish(TOPIC_RAW, buildPayload(0, 0, true, false), false);
+    }
+    return;
+  }
+
+  int raw = analogRead(ECG_PIN);
+
+  // ── [FIX-14] ADC Saturation Blanking ──────────────────────────────────────
+  // raw=4095 (or near-rail) means the ECG signal is clipping the 12-bit ADC.
+  // Each saturation edge creates a massive artifact in the HP/derivative chain
+  // that produces 3-4 fake QRS peaks spaced ~226-283ms apart.
+  // When saturation is detected:
+  //   1. Reset the entire filter chain (prevents artifact propagation)
+  //   2. Blank beat detection for BLANK_MS milliseconds
+  //   3. Log it so the problem is visible
+  //
+  // ROOT CAUSE: hardware gain too high — fix by adding a voltage divider on
+  // ECG_PIN or reducing amplifier gain so signal stays within 0.1-3.2V range.
+  // This blanking is a software safety net, not a substitute for the HW fix.
+  #define SAT_THRESHOLD  4050   // anything above this is considered saturated
+  #define BLANK_MS        500   // blank detector for 500ms after saturation
+
+  static unsigned long lastSaturation = 0;
+  static bool wasLastSaturated = false;
+
+  if (raw >= SAT_THRESHOLD) {
+    if (!wasLastSaturated) {
+      // Rising edge of saturation — reset filter state to prevent artifact
+      hp = 0; lp = 0; prevLP = 0; integrated = 0; prevIntegrated = 0;
+      currentWindowPeak = 0;
+      Serial.printf("⚡ SAT raw=%d — filter reset, blanking %dms\n", raw, BLANK_MS);
+    }
+    lastSaturation = now;
+    wasLastSaturated = true;
+    // Clamp raw to midscale for waveform display (don't show rail spike)
+    raw = 2048;
+  } else {
+    wasLastSaturated = false;
+  }
+
+  bool saturated = (elapsed(lastSaturation, now) < BLANK_MS);
+  // ──────────────────────────────────────────────────────────────────────────
+
+  updateSignalQuality(raw);
+
+  /* ──────────────────────────────────────────────────────────────────────────
+     Pan-Tompkins Pipeline v5
+     ────────────────────────────────────────────────────────────────────────── */
+
+  // Stage 1 — High-pass (~0.5 Hz)
+  hp = 0.995f * hp + (float)raw - prevRaw;
+  prevRaw = (float)raw;
+
+  // Stage 2 — Low-pass (~11 Hz) [FIX-1]
+  lp = 0.5f * hp + 0.5f * lp;
+
+  // Stage 3 — Derivative
+  float deriv = lp - prevLP;
+  prevLP = lp;
+
+  // Stage 4 — Squaring
+  float sq = deriv * deriv;
+
+  // Stage 5 — MWI (150 ms) [FIX-2]
+  integrated = 0.9333f * integrated + 0.0667f * sq;
+
+  bool warmedUp = (elapsed(startTime, now) >= WARMUP_MS);
+
+  if (!warmedUp) {
+    // [FIX-3] Freeze spki during warmup
+    npki = 0.125f * integrated + 0.875f * npki;
+    threshold1 = npki * 1.5f;
+
+    int secLeft = (int)((WARMUP_MS - elapsed(startTime, now)) / 1000) + 1;
+    display.fillRect(0, 0, SCREEN_WIDTH, 30, SSD1306_BLACK);
+    display.setTextSize(1); display.setCursor(0,  0); display.print("Calibrating...");
+    display.setTextSize(2); display.setCursor(0, 12);
+    display.print(secLeft); display.print("s");
+
+  } else {
+    // Stage 6 — Adaptive threshold
+    if (integrated > threshold1) {
+      spki = 0.125f * integrated + 0.875f * spki;
+    } else {
+      npki = 0.125f * integrated + 0.875f * npki;
+    }
+    threshold1 = npki + 0.25f * (spki - npki);
+
+    // ── [FIX-13] Peak hold — track max integrated since last QRS ───────────
+    if (integrated > threshold1) {
+      if (integrated > currentWindowPeak) {
+        currentWindowPeak = integrated;
+      }
+    }
+
+    // ── [FIX-12] Record local maxima for searchback ─────────────────────────
+    // A local maximum occurs when integrated was rising and is now falling,
+    // and is above threshold/2 (searchback uses half-threshold per Pan-Tompkins)
+    if (prevIntegrated > integrated &&
+        prevIntegrated > threshold1 * 0.5f &&
+        elapsed(lastBeat, now) > REFRACTORY_HARD_MS) {
+      recordPeak(prevIntegrated, now - 10);  // -10ms = previous sample time
+    }
+    prevIntegrated = integrated;
+
+    // Stage 7 — Beat detection
+    // [FIX-14] Also gated on saturation blanking
+    if (signalOK && !saturated && integrated > threshold1) {
+      unsigned long timeSinceLast = elapsed(lastBeat, now);
+      bool inHardRefractory = (timeSinceLast < REFRACTORY_HARD_MS);
+
+      unsigned long twWin = twaveWindowMs();
+      bool inTwaveWindow  = (!inHardRefractory &&
+                             timeSinceLast < REFRACTORY_HARD_MS + twWin);
+
+      bool isTwave = false;
+      if (inTwaveWindow && lastQrsPeak > 0.0f) {
+        // [FIX-13] Compare current peak to lastQrsPeak (the held peak, not instant value)
+        isTwave = (integrated < 0.65f * lastQrsPeak);
+        if (isTwave) {
+          Serial.printf("🔵 T-wave | integ=%.1f < 65%%*lastQRS=%.1f | RR=%lu ms | win=%lu ms\n",
+                        integrated, lastQrsPeak, timeSinceLast,
+                        REFRACTORY_HARD_MS + twWin);
+        }
+      }
+
+      if (!inHardRefractory && !isTwave) {
+        // ── Confirmed QRS ──────────────────────────────────────────────────
+        // [FIX-13] Store the window peak (max since last QRS), not the current value
+        lastQrsPeak = currentWindowPeak > 0.0f ? currentWindowPeak : integrated;
+        currentWindowPeak = 0.0f;   // reset for next window
+
+        spki = 0.125f * integrated + 0.875f * spki;
+        threshold1 = npki + 0.25f * (spki - npki);
+
+        if (firstBeat) {
+          firstBeat = false;
+          lastBeat  = now;
+          Serial.printf("💓 First beat | twaveWin=%lu ms\n", REFRACTORY_HARD_MS + twWin);
+        } else {
+          unsigned long rr = timeSinceLast;
+          Serial.printf("💓 QRS | RR=%lu ms | BPM~%d | peak=%.0f | twaveWin=%lu ms\n",
+                        rr, (int)(60000UL/rr), lastQrsPeak,
+                        REFRACTORY_HARD_MS + twWin);
+          acceptBeat(rr, now);
+        }
+      }
+    }
+
+    // ── [FIX-12] Searchback — triggered when no beat detected for too long ──
+    if (signalOK && !saturated && !firstBeat) {
+      unsigned long sbTimeout = searchbackTimeoutMs();
+      if (elapsed(lastBeat, now) > sbTimeout) {
+        // Too long since last beat — scan peak history for largest candidate
+        float sbThreshold = threshold1 * 0.5f;   // half-threshold per Pan-Tompkins
+        int best = searchbackBestPeak(lastBeat, sbThreshold);
+        if (best >= 0) {
+          unsigned long beatTs  = peakHistory[best].ts;
+          unsigned long rr      = elapsed(lastBeat, beatTs);
+          Serial.printf("🔍 Searchback | peak=%.0f at ~%lu ms ago | RR=%lu ms\n",
+                        peakHistory[best].value, elapsed(beatTs, now), rr);
+          lastQrsPeak = peakHistory[best].value;
+          currentWindowPeak = 0.0f;
+          // Raise thresholds with searchback peak (Pan-Tompkins uses 0.5× weight)
+          spki = 0.0625f * lastQrsPeak + 0.875f * spki;
+          threshold1 = npki + 0.25f * (spki - npki);
+          acceptBeat(rr, beatTs);
+          // Clear peak history entries up to beatTs to avoid re-using them
+          peakCount = 0; peakHead = 0;
+        } else {
+          // No candidate found — still no QRS. Reset lastBeat to now to
+          // avoid firing searchback again every sample.
+          Serial.printf("🔍 Searchback timeout — no candidate above %.0f\n", sbThreshold);
+          lastBeat = now;
+        }
+      }
+    }
+
+    // OLED
+    display.fillRect(0, 0, SCREEN_WIDTH, 30, SSD1306_BLACK);
+    display.setTextSize(1); display.setCursor(0, 0);
+    if      (saturated)  { display.print("ECG | SAT BLANK"); }
+    else if (!signalOK)  { display.print("ECG | LOW SIG"); }
+    else                 { display.print("ECG | MQTT"); }
+    display.setTextSize(2); display.setCursor(0, 12);
+    if      (saturated)  { display.print("SAT!"); }
+    else if (!signalOK)  { display.print("CHECK PAD"); }
+    else if  (bpm > 0)   { display.print(bpm); display.print(" BPM"); }
+    else                 { display.print("-- BPM"); }
+  }
+
+  // ── Waveform ───────────────────────────────────────────────────────────────
+  int waveY = map(raw, 0, 4095, SCREEN_HEIGHT - 1, SCREEN_HEIGHT / 2);
+  display.drawFastVLine(waveX,                      SCREEN_HEIGHT/2, SCREEN_HEIGHT/2, SSD1306_BLACK);
+  display.drawFastVLine((waveX + 4) % SCREEN_WIDTH, SCREEN_HEIGHT/2, SCREEN_HEIGHT/2, SSD1306_BLACK);
+  if (waveX == 0) prevWaveY = waveY;
+  display.drawLine(waveX == 0 ? waveX : waveX - 1, prevWaveY, waveX, waveY, SSD1306_WHITE);
+  prevWaveY = waveY;
+  waveX = (waveX + 1) % SCREEN_WIDTH;
+  display.display();
+
+  // ── 25 Hz MQTT publish ─────────────────────────────────────────────────────
+  if (mqttClient.connected() && elapsed(lastSend, now) >= 40) {
+    lastSend = now;
+    if (!mqttClient.publish(TOPIC_RAW, buildPayload(raw, bpm, false, !signalOK), false))
+      Serial.println("⚠️  MQTT publish failed");
+  }
+}

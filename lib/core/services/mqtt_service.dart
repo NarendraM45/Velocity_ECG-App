@@ -94,9 +94,22 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
   }
 
   void _onDisconnected() {
+    if (state.value == MqttConnectionState.disconnected) return; // Intentional force disconnect
     debugPrint("MQTT Disconnected.");
     state = const AsyncValue.data(MqttConnectionState.disconnected);
     _scheduleReconnect();
+  }
+
+  void forceDisconnect() {
+    _reconnectTimer?.cancel();
+    _client?.disconnect();
+    state = const AsyncValue.data(MqttConnectionState.disconnected);
+  }
+
+  Future<void> reconnect() async {
+    forceDisconnect();
+    await Future.delayed(const Duration(milliseconds: 500));
+    await connect();
   }
 
   void _scheduleReconnect() {
