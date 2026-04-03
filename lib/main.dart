@@ -25,6 +25,7 @@ import 'features/auth/register_screen.dart';
 import 'features/anomaly/services/anomaly_capture_service.dart';
 import 'features/alerts/alert_threshold_model.dart';
 import 'features/anomaly/models/anomaly_clip.dart';
+import 'features/breathing/models/breathing_session.dart';
 import 'core/services/storage_service.dart';
 import 'core/models/ecg_session.dart';
 import 'core/models/user.dart';
@@ -62,7 +63,7 @@ void main() async {
 
   final dir = await getApplicationDocumentsDirectory();
   final isar = await Isar.open(
-    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema, AnomalyClipSchema],
+    [EcgSessionSchema, UserSchema, AlertThresholdModelSchema, AnomalyClipSchema, BreathingSessionSchema],
     directory: dir.path,
   );
 

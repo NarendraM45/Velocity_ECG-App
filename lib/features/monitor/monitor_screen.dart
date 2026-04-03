@@ -5,6 +5,7 @@ import 'widgets/live_ecg_card.dart';
 import 'widgets/bpm_card.dart';
 import 'widgets/security_card.dart';
 import '../../shared/theme/app_theme.dart';
+import '../breathing/breathing_guide_screen.dart';
 
 class MonitorScreen extends StatelessWidget {
   const MonitorScreen({super.key});
@@ -40,6 +41,24 @@ class MonitorScreen extends StatelessWidget {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.self_improvement, color: AppTheme.primary),
+            tooltip: 'HRV Coherence Training',
+            onPressed: () {
+              Navigator.push(
+                context,
+                PageRouteBuilder(
+                  pageBuilder: (_, __, ___) => const BreathingGuideScreen(),
+                  transitionDuration: const Duration(milliseconds: 600),
+                  reverseTransitionDuration: const Duration(milliseconds: 400),
+                  transitionsBuilder: (_, anim, __, child) {
+                    final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+                    return FadeTransition(opacity: curved, child: child);
+                  },
+                ),
+              );
+            },
+          ),
           // Live pulse indicator
           Container(
             margin: const EdgeInsets.only(right: 16),

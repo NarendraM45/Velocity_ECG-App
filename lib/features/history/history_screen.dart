@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/services/storage_service.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../widgets/ecg_sparkline_painter.dart';
 import 'history_detail_screen.dart';
 import '../anomaly/anomaly_replay_screen.dart';
 import 'session_compare_screen.dart';
@@ -237,6 +238,19 @@ class _SessionsListView extends ConsumerWidget {
                               ],
                             ),
                           ),
+                          if (s.trendlineData.isNotEmpty)
+                            SizedBox(
+                              width: 80,
+                              height: 40,
+                              child: CustomPaint(
+                                painter: EcgSparklinePainter(
+                                  data: s.trendlineData,
+                                  color: s.totalAnomalies > 0 ? AppTheme.warning : AppTheme.primary,
+                                  lineWidth: 1.5,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 8),
                           const Icon(Icons.chevron_right, size: 20, color: AppTheme.textSecondary),
                         ],
                       ),
