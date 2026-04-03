@@ -73,6 +73,7 @@ class BpmCard extends ConsumerWidget {
                               painter: _CalmZoneArcPainter(
                                 bpm: value,
                                 color: color,
+                                enableGlow: Theme.of(context).brightness != Brightness.light,
                               ),
                             );
                           },
@@ -166,8 +167,13 @@ class BpmCard extends ConsumerWidget {
 class _CalmZoneArcPainter extends CustomPainter {
   final double bpm;
   final Color color;
+  final bool enableGlow;
 
-  _CalmZoneArcPainter({required this.bpm, required this.color});
+  _CalmZoneArcPainter({
+    required this.bpm,
+    required this.color,
+    required this.enableGlow,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -201,7 +207,7 @@ class _CalmZoneArcPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 6
         ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.solid, 2);
+        ..maskFilter = enableGlow ? const MaskFilter.blur(BlurStyle.solid, 2) : null;
 
       // Max scale at 200 BPM
       final fraction = (bpm / 200).clamp(0.0, 1.0);
@@ -219,6 +225,8 @@ class _CalmZoneArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CalmZoneArcPainter oldDelegate) {
-    return oldDelegate.bpm != bpm || oldDelegate.color != color;
+    return oldDelegate.bpm != bpm ||
+        oldDelegate.color != color ||
+        oldDelegate.enableGlow != enableGlow;
   }
 }

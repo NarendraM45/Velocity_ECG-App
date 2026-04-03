@@ -8,6 +8,7 @@ import 'package:isar/isar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared/theme/app_theme.dart';
 import 'features/monitor/monitor_screen.dart';
@@ -25,6 +26,7 @@ import 'widgets/connectivity_status_bar.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'features/auth/register_screen.dart';
+import 'features/onboarding/onboarding_screen.dart';
 
 import 'features/anomaly/services/anomaly_capture_service.dart';
 import 'features/alerts/alert_threshold_model.dart';
@@ -133,9 +135,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       
       final isAuth = authState.status == AuthStatus.authenticated;
       final isUnknown = authState.status == AuthStatus.unknown;
+      final onboardingComplete =
+          SharedPreferences.getInstance().then((p) => p.getBool('onboarding_complete') ?? false);
       
       final loc = state.uri.toString();
       final inSplash = loc == '/splash';
+      final inOnboarding = loc == '/onboarding';
       final inLogin = loc == '/login';
       final inOtp = loc.startsWith('/otp');
       final inRegister = loc.startsWith('/register');
@@ -144,15 +149,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Until status is known, let it sit on splash
       if (isUnknown) return inSplash ? null : '/splash';
 
-      if (inSplash && !isUnknown) {
-        if (isAuth) return '/monitor';
-        return '/login';
-      }
+      return onboardingComplete.then((isOnboarded) {
+        if (!isOnboarded) {
+          if (inSplash || inOnboarding) return null;
+          return '/onboarding';
+        }
 
-      if (!isAuth && !inAuthFlow) return '/login';
-      if (isAuth && inAuthFlow) return '/monitor';
+        if (inOnboarding) {
+          return isAuth ? '/monitor' : '/login';
+        }
 
-      return null;
+        if (inSplash && !isUnknown) {
+          if (isAuth) return '/monitor';
+          return '/login';
+        }
+
+        if (!isAuth && !inAuthFlow) return '/login';
+        if (isAuth && inAuthFlow) return '/monitor';
+
+        return null;
+      });
     },
     routes: [
       GoRoute(
@@ -160,6 +176,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (_, state) => _buildFadeSlideTransition(
           key: state.pageKey,
           child: const _SplashScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: const OnboardingScreen(),
         ),
       ),
       GoRoute(

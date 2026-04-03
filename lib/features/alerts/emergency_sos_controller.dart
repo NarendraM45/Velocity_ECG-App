@@ -43,3 +43,5 @@ final emergencySosControllerProvider =
   return EmergencySosController();
 });
 
+final sosDebugSimulationProvider = StateProvider<bool>((ref) => false);
+

@@ -156,6 +156,7 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard> with SingleTickerProv
                             currentIndex: _currentIndex,
                             sweepWidth: 10,
                             annotations: annotations,
+                            enableGlow: Theme.of(context).brightness != Brightness.light,
                           ),
                           size: Size.infinite,
                         ),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/settings_provider.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/mqtt_service.dart';
+import '../alerts/emergency_sos_controller.dart';
 import '../../shared/theme/app_theme.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -18,6 +19,7 @@ class SettingsScreen extends ConsumerWidget {
     final brokerIp = ref.watch(mqttBrokerIpProvider);
     final mqttState = ref.watch(mqttServiceProvider);
     final authState = ref.watch(authProvider);
+    final debugSos = ref.watch(sosDebugSimulationProvider);
 
     final isDark = themeMode == ThemeMode.dark;
     final user = authState.user;
@@ -214,6 +216,27 @@ class SettingsScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right, size: 20),
                   onTap: () {
                     context.push('/settings/emergency-contacts');
+                  },
+                ),
+                const Divider(height: 1, indent: 16),
+                SwitchListTile(
+                  secondary: const Icon(Icons.bug_report, color: AppTheme.warning),
+                  title: const Text('Debug SOS Simulation'),
+                  subtitle: const Text('Instantly simulate BPM > 180 emergency overlay'),
+                  value: debugSos,
+                  onChanged: (enabled) {
+                    ref.read(sosDebugSimulationProvider.notifier).state = enabled;
+                    if (enabled) {
+                      ref.read(emergencySosControllerProvider.notifier).trigger(
+                            EmergencySosEvent(
+                              deviceId: 'DEBUG_SIM',
+                              bpm: 181,
+                              triggeredAt: DateTime.now().toUtc(),
+                            ),
+                          );
+                    } else {
+                      ref.read(emergencySosControllerProvider.notifier).clear();
+                    }
                   },
                 ),
               ],

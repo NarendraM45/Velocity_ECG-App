@@ -14,8 +14,11 @@ class AppTheme {
   static const Color _darkCard        = Color(0xFF0D1A2A);
 
   // Light theme surfaces
-  static const Color _lightScaffold   = Color(0xFFF0F4F8);
   static const Color _lightCard       = Color(0xFFFFFFFF);
+
+  // Clinical light mode palette (Feature 10)
+  static const Color clinicalBackground = Color(0xFFF5F7FA);
+  static const Color clinicalPrimary = Color(0xFF0A2463);
 
   // Semantic text colours (used by name in widgets)
   static const Color textPrimary   = Color(0xFFE8F4FD);
@@ -96,13 +99,13 @@ class AppTheme {
   // ── Light Theme ─────────────────────────────────────────────────────────────
   static ThemeData get lightTheme {
     return ThemeData.light().copyWith(
-      scaffoldBackgroundColor: _lightScaffold,
+      scaffoldBackgroundColor: clinicalBackground,
       textTheme: _textTheme.apply(
-        bodyColor: const Color(0xFF1A2533),
-        displayColor: const Color(0xFF1A2533),
+        bodyColor: clinicalPrimary,
+        displayColor: clinicalPrimary,
       ),
       colorScheme: const ColorScheme.light(
-        primary: primary,
+        primary: clinicalPrimary,
         secondary: secondary,
         error: alert,
         surface: _lightCard,
@@ -121,7 +124,7 @@ class AppTheme {
         titleTextStyle: GoogleFonts.inter(
           fontWeight: FontWeight.w700,
           fontSize: 18,
-          color: const Color(0xFF1A2533),
+          color: clinicalPrimary,
           letterSpacing: 1,
         ),
       ),

@@ -9,6 +9,7 @@ class EcgPainter extends CustomPainter {
   final Color? colorOverride;
   final Color? gridColorOverride;
   final Map<int, String>? annotations;
+  final bool enableGlow;
 
   EcgPainter({
     required this.data,
@@ -17,6 +18,7 @@ class EcgPainter extends CustomPainter {
     this.colorOverride,
     this.gridColorOverride,
     this.annotations,
+    this.enableGlow = true,
   });
 
   @override
@@ -69,7 +71,9 @@ class EcgPainter extends CustomPainter {
     }
 
     // Draw glow first, then the crisp line on top
-    canvas.drawPath(path, glowPaint);
+    if (enableGlow) {
+      canvas.drawPath(path, glowPaint);
+    }
 
     // Gradient along the trace using a shader, or a solid color if overridden
     if (colorOverride != null) {
@@ -87,13 +91,15 @@ class EcgPainter extends CustomPainter {
       final headY = mapY(data[currentIndex]);
 
       // Outer glow
-      canvas.drawCircle(
-        Offset(headX, headY),
-        8.0,
-        Paint()
-          ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.2)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0),
-      );
+      if (enableGlow) {
+        canvas.drawCircle(
+          Offset(headX, headY),
+          8.0,
+          Paint()
+            ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.2)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0),
+        );
+      }
 
       // Inner bright dot
       canvas.drawCircle(
@@ -101,7 +107,7 @@ class EcgPainter extends CustomPainter {
         3.5,
         Paint()
           ..color = Colors.white
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+          ..maskFilter = enableGlow ? const MaskFilter.blur(BlurStyle.normal, 1.5) : null,
       );
     }
 
@@ -170,6 +176,7 @@ class EcgPainter extends CustomPainter {
         oldDelegate.sweepWidth != sweepWidth ||
         oldDelegate.colorOverride != colorOverride ||
         oldDelegate.gridColorOverride != gridColorOverride ||
+        oldDelegate.enableGlow != enableGlow ||
         oldDelegate.annotations != annotations;
   }
 }
