@@ -1,8 +1,8 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../core/models/ml_result.dart';
 import '../../core/services/mqtt_service.dart';
 import '../../shared/theme/app_theme.dart';
 
@@ -23,7 +23,7 @@ class _BreathingGuideScreenState extends ConsumerState<BreathingGuideScreen> wit
   
   double _coherenceScore = 0.0;
   final List<double> _rmssdBuffer = [];
-  StreamSubscription? _mlSub;
+  ProviderSubscription<AsyncValue<MLResult>>? _mlSub;
 
   @override
   void initState() {
@@ -38,9 +38,9 @@ class _BreathingGuideScreenState extends ConsumerState<BreathingGuideScreen> wit
     _controller.addListener(_updatePhase);
     _controller.repeat();
 
-    // Start listening to the provider after frame renders
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _mlSub = ref.read(mlStreamProvider.stream).listen((result) {
+      _mlSub = ref.listenManual<AsyncValue<MLResult>>(mlStreamProvider, (_, next) {
+        next.whenData((result) {
         if (!mounted) return;
         
         setState(() {
@@ -53,6 +53,7 @@ class _BreathingGuideScreenState extends ConsumerState<BreathingGuideScreen> wit
             // Map RMSSD (roughly 10 - 60) to a 0-100 Coherence scale
             _coherenceScore = ((avgRmssd - 10) / 50 * 100).clamp(0.0, 100.0);
           }
+        });
         });
       });
     });
@@ -89,7 +90,7 @@ class _BreathingGuideScreenState extends ConsumerState<BreathingGuideScreen> wit
   @override
   void dispose() {
     _controller.dispose();
-    _mlSub?.cancel();
+    _mlSub?.close();
     super.dispose();
   }
 
@@ -177,7 +178,7 @@ class _BreathingGuideScreenState extends ConsumerState<BreathingGuideScreen> wit
                           ),
                         ],
                       ),
-                      transform: Matrix4.identity()..scale(_currentScale, _currentScale),
+                      transform: Matrix4.diagonal3Values(_currentScale, _currentScale, 1),
                       transformAlignment: Alignment.center,
                       child: Center(
                         child: Text(

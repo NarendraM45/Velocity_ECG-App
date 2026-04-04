@@ -11,9 +11,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vitals_frame.dart';
 import '../models/ml_result.dart';
 import '../models/seq_gap_event.dart';
+import '../../models/security_audit_log.dart';
+import '../../providers/app_state_providers.dart';
 import '../providers/security_provider.dart';
 import '../providers/settings_provider.dart';
+import '../../security/device_attestation_service.dart';
+import '../../security/exceptions.dart';
+import '../../security/replay_guard.dart';
+import '../../security/security_audit_service.dart';
+import '../../security/session_key_manager.dart';
+import '../../security/tls_config.dart';
+import '../../services/connection_quality_monitor.dart';
 import 'mock_data_service.dart';
+import 'storage_service.dart';
 
 enum MqttConnectionState { disconnected, connecting, connected, reconnecting }
 
@@ -35,10 +45,13 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
   // Security & Latency tracking state
   int _lastSeq = -1;
   final List<int> _latencyBuffer = [];
+  bool _attestationRequested = false;
+
+  MqttServerClient? get rawClient => _client;
   
   @override
   Future<MqttConnectionState> build() async {
-    connect();
+    unawaited(connect());
     return MqttConnectionState.disconnected;
   }
 
@@ -51,7 +64,7 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
 
     final prefs = await SharedPreferences.getInstance();
     final broker = prefs.getString('mqtt_broker_ip') ?? '10.0.2.15';
-    final port = prefs.getInt('mqtt_broker_port') ?? 1883;
+    final port = prefs.getInt('mqtt_broker_port') ?? 8883;
 
     final randomId = "flutter_ecg_${Random().nextInt(999999).toString().padLeft(6, '0')}";
     _client = MqttServerClient.withPort(broker, randomId, port);
@@ -70,10 +83,26 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     _client!.connectionMessage = connMessage;
 
     try {
+      await BrokerTlsConfigurator().configure(_client!);
       debugPrint("Connecting to MQTT broker at $broker:$port...");
       await _client!.connect();
+    } on CertificateValidationException catch (e) {
+      ref.read(tlsVerifiedProvider.notifier).state = false;
+      await ref.read(securityAuditServiceProvider).log(
+        eventType: 'TLS_FAILED',
+        severity: SecuritySeverity.critical,
+        description: 'TLS certificate validation failed.',
+        metadata: {
+          'broker': broker,
+          'port': port,
+          'error': e.toString(),
+        },
+      );
+      _client!.disconnect();
+      state = const AsyncValue.data(MqttConnectionState.disconnected);
     } catch (e) {
       debugPrint("MQTT Connection Exception: $e");
+      ref.read(tlsVerifiedProvider.notifier).state = false;
       _client!.disconnect();
       _scheduleReconnect();
     }
@@ -82,21 +111,35 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
   void _onConnected() {
     debugPrint("MQTT Connected successfully.");
     state = const AsyncValue.data(MqttConnectionState.connected);
+    ref.read(tlsVerifiedProvider.notifier).state = true;
+    ref.read(securityAuditServiceProvider).log(
+      eventType: 'TLS_VERIFIED',
+      severity: SecuritySeverity.info,
+      description: 'TLS broker certificate verified and MQTT transport secured.',
+      metadata: {
+        'broker': _client?.server,
+        'port': _client?.port,
+      },
+    );
     
     _reconnectDelaySeconds = 1;
     _reconnectTimer?.cancel();
+    _attestationRequested = false;
 
     _client!.subscribe("ecg/device/+/vitals", MqttQos.atMostOnce); 
     _client!.subscribe("ecg/device/+/ml", MqttQos.atMostOnce);     
     _client!.subscribe("ecg/device/+/status_relay", MqttQos.atLeastOnce); 
 
     _client!.updates!.listen(_onMessageReceived);
+    unawaited(_refreshSessionKey());
   }
 
   void _onDisconnected() {
     if (state.value == MqttConnectionState.disconnected) return; // Intentional force disconnect
     debugPrint("MQTT Disconnected.");
     state = const AsyncValue.data(MqttConnectionState.disconnected);
+    ref.read(tlsVerifiedProvider.notifier).state = false;
+    ref.read(deviceAttestedProvider.notifier).state = false;
     _scheduleReconnect();
   }
 
@@ -139,21 +182,33 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     final payloadString = MqttPublishPayload.bytesToStringAsString(payloadMessage.payload.message);
 
     try {
-      final json = jsonDecode(payloadString) as Map<String, dynamic>;
-
-      if (topic.endsWith('/vitals')) {
-        final frame = VitalsFrame.fromJson(json);
-        _processVitalsSecurityLayer(frame);
-        _vitalsController.add(frame);
-        
-      } else if (topic.endsWith('/ml')) {
-        final result = MLResult.fromJson(json);
-        _mlController.add(result);
-        
-      } else if (topic.endsWith('/status_relay')) {
-        _statusController.add(payloadString);
+      if (topic.startsWith('ecg/attestation/')) {
+        unawaited(
+          ref.read(deviceAttestationServiceProvider).handleAttestationMessage(
+                topic: topic,
+                payload: payloadString,
+              ),
+        );
+        return;
       }
-      
+
+      final json = jsonDecode(payloadString) as Map<String, dynamic>;
+      ref.read(connectionQualityMonitorProvider.notifier).recordMessage(received: true);
+
+      ref.read(replayGuardProvider).validate(topic: topic, message: json).then((isValid) {
+        if (!isValid) return;
+        if (topic.endsWith('/vitals')) {
+          final frame = VitalsFrame.fromJson(json);
+          _processVitalsSecurityLayer(frame);
+          _vitalsController.add(frame);
+        } else if (topic.endsWith('/ml')) {
+          final result = MLResult.fromJson(json);
+          _mlController.add(result);
+        } else if (topic.endsWith('/status_relay')) {
+          _statusController.add(payloadString);
+        }
+      });
+
     } catch (e) {
       debugPrint("Error parsing MQTT payload on $topic: $e");
     }
@@ -165,6 +220,19 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     if (currentBoundId == null) {
       ref.read(boundDeviceIdProvider.notifier).state = frame.deviceId;
       _lastSeq = frame.seq;
+      if (!_attestationRequested && _client != null) {
+        _attestationRequested = true;
+        unawaited(
+          ref
+              .read(deviceAttestationServiceProvider)
+              .verifyDevice(client: _client!, deviceId: frame.deviceId)
+              .then((success) {
+            if (!success) {
+              forceDisconnect();
+            }
+          }),
+        );
+      }
     } 
     else if (currentBoundId != frame.deviceId) {
       final warning = SeqGapEvent(
@@ -205,18 +273,39 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     }
     final avgLatency = _latencyBuffer.reduce((a, b) => a + b) ~/ _latencyBuffer.length;
     ref.read(latencyMsProvider.notifier).state = avgLatency;
+    ref.read(connectionQualityMonitorProvider.notifier).recordLatency(avgLatency.toDouble());
   }
 
-  void resetBinding() {
+  Future<void> resetBinding() async {
     ref.read(boundDeviceIdProvider.notifier).state = null;
+    ref.read(deviceAttestedProvider.notifier).state = false;
     ref.read(seqGapCountProvider.notifier).state = 0;
     _lastSeq = -1;
     _latencyBuffer.clear();
+    await ref.read(storageServiceProvider).clearDeviceBinding();
   }
 
   void disconnect() {
     _client?.disconnect();
     state = const AsyncValue.data(MqttConnectionState.disconnected);
+  }
+
+  Future<void> _refreshSessionKey() async {
+    final binding = await ref.read(storageServiceProvider).getDeviceBinding();
+    ref.read(sessionKeyManagerProvider).start(binding);
+    await ref.read(sessionKeyManagerProvider).rotateKey(binding: binding);
+  }
+
+  void publishJson({
+    required String topic,
+    required Map<String, dynamic> payload,
+    MqttQos qos = MqttQos.atLeastOnce,
+  }) {
+    if (_client == null || state.value != MqttConnectionState.connected) {
+      return;
+    }
+    final builder = MqttClientPayloadBuilder()..addString(jsonEncode(payload));
+    _client!.publishMessage(topic, qos, builder.payload!);
   }
 }
 
@@ -252,4 +341,3 @@ final mlStreamProvider = StreamProvider<MLResult>((ref) {
 final statusStreamProvider = StreamProvider<String>((ref) {
   return ref.watch(mqttServiceProvider.notifier).statusStream;
 });
-

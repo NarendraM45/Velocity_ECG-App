@@ -17,68 +17,83 @@ const EcgSessionSchema = CollectionSchema(
   name: r'EcgSession',
   id: -8181943603846587583,
   properties: {
-    r'avgBpm': PropertySchema(
+    r'averageConnectionQualityScore': PropertySchema(
       id: 0,
+      name: r'averageConnectionQualityScore',
+      type: IsarType.double,
+    ),
+    r'avgBpm': PropertySchema(
+      id: 1,
       name: r'avgBpm',
       type: IsarType.double,
     ),
+    r'avgRmssd': PropertySchema(
+      id: 2,
+      name: r'avgRmssd',
+      type: IsarType.double,
+    ),
+    r'avgSdnn': PropertySchema(
+      id: 3,
+      name: r'avgSdnn',
+      type: IsarType.double,
+    ),
     r'avgStressIndex': PropertySchema(
-      id: 1,
+      id: 4,
       name: r'avgStressIndex',
       type: IsarType.double,
     ),
     r'clinicalNotes': PropertySchema(
-      id: 2,
+      id: 5,
       name: r'clinicalNotes',
       type: IsarType.string,
     ),
     r'deviceId': PropertySchema(
-      id: 3,
+      id: 6,
       name: r'deviceId',
       type: IsarType.string,
     ),
     r'dominantArrhythmia': PropertySchema(
-      id: 4,
+      id: 7,
       name: r'dominantArrhythmia',
       type: IsarType.string,
     ),
     r'endTime': PropertySchema(
-      id: 5,
+      id: 8,
       name: r'endTime',
       type: IsarType.dateTime,
     ),
     r'framesProcessed': PropertySchema(
-      id: 6,
+      id: 9,
       name: r'framesProcessed',
       type: IsarType.long,
     ),
     r'maxBpm': PropertySchema(
-      id: 7,
+      id: 10,
       name: r'maxBpm',
       type: IsarType.double,
     ),
     r'minBpm': PropertySchema(
-      id: 8,
+      id: 11,
       name: r'minBpm',
       type: IsarType.double,
     ),
     r'securityCompromised': PropertySchema(
-      id: 9,
+      id: 12,
       name: r'securityCompromised',
       type: IsarType.bool,
     ),
     r'startTime': PropertySchema(
-      id: 10,
+      id: 13,
       name: r'startTime',
       type: IsarType.dateTime,
     ),
     r'totalAnomalies': PropertySchema(
-      id: 11,
+      id: 14,
       name: r'totalAnomalies',
       type: IsarType.long,
     ),
     r'trendlineData': PropertySchema(
-      id: 12,
+      id: 15,
       name: r'trendlineData',
       type: IsarType.doubleList,
     )
@@ -135,19 +150,22 @@ void _ecgSessionSerialize(
   List<int> offsets,
   Map<Type, List<int>> allOffsets,
 ) {
-  writer.writeDouble(offsets[0], object.avgBpm);
-  writer.writeDouble(offsets[1], object.avgStressIndex);
-  writer.writeString(offsets[2], object.clinicalNotes);
-  writer.writeString(offsets[3], object.deviceId);
-  writer.writeString(offsets[4], object.dominantArrhythmia);
-  writer.writeDateTime(offsets[5], object.endTime);
-  writer.writeLong(offsets[6], object.framesProcessed);
-  writer.writeDouble(offsets[7], object.maxBpm);
-  writer.writeDouble(offsets[8], object.minBpm);
-  writer.writeBool(offsets[9], object.securityCompromised);
-  writer.writeDateTime(offsets[10], object.startTime);
-  writer.writeLong(offsets[11], object.totalAnomalies);
-  writer.writeDoubleList(offsets[12], object.trendlineData);
+  writer.writeDouble(offsets[0], object.averageConnectionQualityScore);
+  writer.writeDouble(offsets[1], object.avgBpm);
+  writer.writeDouble(offsets[2], object.avgRmssd);
+  writer.writeDouble(offsets[3], object.avgSdnn);
+  writer.writeDouble(offsets[4], object.avgStressIndex);
+  writer.writeString(offsets[5], object.clinicalNotes);
+  writer.writeString(offsets[6], object.deviceId);
+  writer.writeString(offsets[7], object.dominantArrhythmia);
+  writer.writeDateTime(offsets[8], object.endTime);
+  writer.writeLong(offsets[9], object.framesProcessed);
+  writer.writeDouble(offsets[10], object.maxBpm);
+  writer.writeDouble(offsets[11], object.minBpm);
+  writer.writeBool(offsets[12], object.securityCompromised);
+  writer.writeDateTime(offsets[13], object.startTime);
+  writer.writeLong(offsets[14], object.totalAnomalies);
+  writer.writeDoubleList(offsets[15], object.trendlineData);
 }
 
 EcgSession _ecgSessionDeserialize(
@@ -157,20 +175,23 @@ EcgSession _ecgSessionDeserialize(
   Map<Type, List<int>> allOffsets,
 ) {
   final object = EcgSession();
-  object.avgBpm = reader.readDouble(offsets[0]);
-  object.avgStressIndex = reader.readDouble(offsets[1]);
-  object.clinicalNotes = reader.readStringOrNull(offsets[2]);
-  object.deviceId = reader.readString(offsets[3]);
-  object.dominantArrhythmia = reader.readString(offsets[4]);
-  object.endTime = reader.readDateTimeOrNull(offsets[5]);
-  object.framesProcessed = reader.readLong(offsets[6]);
+  object.averageConnectionQualityScore = reader.readDouble(offsets[0]);
+  object.avgBpm = reader.readDouble(offsets[1]);
+  object.avgRmssd = reader.readDouble(offsets[2]);
+  object.avgSdnn = reader.readDouble(offsets[3]);
+  object.avgStressIndex = reader.readDouble(offsets[4]);
+  object.clinicalNotes = reader.readStringOrNull(offsets[5]);
+  object.deviceId = reader.readString(offsets[6]);
+  object.dominantArrhythmia = reader.readString(offsets[7]);
+  object.endTime = reader.readDateTimeOrNull(offsets[8]);
+  object.framesProcessed = reader.readLong(offsets[9]);
   object.id = id;
-  object.maxBpm = reader.readDouble(offsets[7]);
-  object.minBpm = reader.readDouble(offsets[8]);
-  object.securityCompromised = reader.readBool(offsets[9]);
-  object.startTime = reader.readDateTime(offsets[10]);
-  object.totalAnomalies = reader.readLong(offsets[11]);
-  object.trendlineData = reader.readDoubleList(offsets[12]) ?? [];
+  object.maxBpm = reader.readDouble(offsets[10]);
+  object.minBpm = reader.readDouble(offsets[11]);
+  object.securityCompromised = reader.readBool(offsets[12]);
+  object.startTime = reader.readDateTime(offsets[13]);
+  object.totalAnomalies = reader.readLong(offsets[14]);
+  object.trendlineData = reader.readDoubleList(offsets[15]) ?? [];
   return object;
 }
 
@@ -186,26 +207,32 @@ P _ecgSessionDeserializeProp<P>(
     case 1:
       return (reader.readDouble(offset)) as P;
     case 2:
-      return (reader.readStringOrNull(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 3:
-      return (reader.readString(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 4:
-      return (reader.readString(offset)) as P;
+      return (reader.readDouble(offset)) as P;
     case 5:
-      return (reader.readDateTimeOrNull(offset)) as P;
+      return (reader.readStringOrNull(offset)) as P;
     case 6:
-      return (reader.readLong(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 7:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readString(offset)) as P;
     case 8:
-      return (reader.readDouble(offset)) as P;
+      return (reader.readDateTimeOrNull(offset)) as P;
     case 9:
-      return (reader.readBool(offset)) as P;
-    case 10:
-      return (reader.readDateTime(offset)) as P;
-    case 11:
       return (reader.readLong(offset)) as P;
+    case 10:
+      return (reader.readDouble(offset)) as P;
+    case 11:
+      return (reader.readDouble(offset)) as P;
     case 12:
+      return (reader.readBool(offset)) as P;
+    case 13:
+      return (reader.readDateTime(offset)) as P;
+    case 14:
+      return (reader.readLong(offset)) as P;
+    case 15:
       return (reader.readDoubleList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -401,6 +428,72 @@ extension EcgSessionQueryWhere
 
 extension EcgSessionQueryFilter
     on QueryBuilder<EcgSession, EcgSession, QFilterCondition> {
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      averageConnectionQualityScoreEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'averageConnectionQualityScore',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      averageConnectionQualityScoreGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'averageConnectionQualityScore',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      averageConnectionQualityScoreLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'averageConnectionQualityScore',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      averageConnectionQualityScoreBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'averageConnectionQualityScore',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
   QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgBpmEqualTo(
     double value, {
     double epsilon = Query.epsilon,
@@ -454,6 +547,132 @@ extension EcgSessionQueryFilter
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.between(
         property: r'avgBpm',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgRmssdEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'avgRmssd',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      avgRmssdGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'avgRmssd',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgRmssdLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'avgRmssd',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgRmssdBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'avgRmssd',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgSdnnEqualTo(
+    double value, {
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'avgSdnn',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      avgSdnnGreaterThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'avgSdnn',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgSdnnLessThan(
+    double value, {
+    bool include = false,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'avgSdnn',
+        value: value,
+        epsilon: epsilon,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition> avgSdnnBetween(
+    double lower,
+    double upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+    double epsilon = Query.epsilon,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'avgSdnn',
         lower: lower,
         includeLower: includeLower,
         upper: upper,
@@ -1541,6 +1760,20 @@ extension EcgSessionQueryLinks
 
 extension EcgSessionQuerySortBy
     on QueryBuilder<EcgSession, EcgSession, QSortBy> {
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy>
+      sortByAverageConnectionQualityScore() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'averageConnectionQualityScore', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy>
+      sortByAverageConnectionQualityScoreDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'averageConnectionQualityScore', Sort.desc);
+    });
+  }
+
   QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgBpm() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'avgBpm', Sort.asc);
@@ -1550,6 +1783,30 @@ extension EcgSessionQuerySortBy
   QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgBpmDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'avgBpm', Sort.desc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgRmssd() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgRmssd', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgRmssdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgRmssd', Sort.desc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgSdnn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgSdnn', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> sortByAvgSdnnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgSdnn', Sort.desc);
     });
   }
 
@@ -1695,6 +1952,20 @@ extension EcgSessionQuerySortBy
 
 extension EcgSessionQuerySortThenBy
     on QueryBuilder<EcgSession, EcgSession, QSortThenBy> {
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy>
+      thenByAverageConnectionQualityScore() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'averageConnectionQualityScore', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy>
+      thenByAverageConnectionQualityScoreDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'averageConnectionQualityScore', Sort.desc);
+    });
+  }
+
   QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgBpm() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'avgBpm', Sort.asc);
@@ -1704,6 +1975,30 @@ extension EcgSessionQuerySortThenBy
   QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgBpmDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'avgBpm', Sort.desc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgRmssd() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgRmssd', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgRmssdDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgRmssd', Sort.desc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgSdnn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgSdnn', Sort.asc);
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterSortBy> thenByAvgSdnnDesc() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addSortBy(r'avgSdnn', Sort.desc);
     });
   }
 
@@ -1861,9 +2156,28 @@ extension EcgSessionQuerySortThenBy
 
 extension EcgSessionQueryWhereDistinct
     on QueryBuilder<EcgSession, EcgSession, QDistinct> {
+  QueryBuilder<EcgSession, EcgSession, QDistinct>
+      distinctByAverageConnectionQualityScore() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'averageConnectionQualityScore');
+    });
+  }
+
   QueryBuilder<EcgSession, EcgSession, QDistinct> distinctByAvgBpm() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'avgBpm');
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QDistinct> distinctByAvgRmssd() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'avgRmssd');
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QDistinct> distinctByAvgSdnn() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'avgSdnn');
     });
   }
 
@@ -1954,9 +2268,28 @@ extension EcgSessionQueryProperty
     });
   }
 
+  QueryBuilder<EcgSession, double, QQueryOperations>
+      averageConnectionQualityScoreProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'averageConnectionQualityScore');
+    });
+  }
+
   QueryBuilder<EcgSession, double, QQueryOperations> avgBpmProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'avgBpm');
+    });
+  }
+
+  QueryBuilder<EcgSession, double, QQueryOperations> avgRmssdProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'avgRmssd');
+    });
+  }
+
+  QueryBuilder<EcgSession, double, QQueryOperations> avgSdnnProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'avgSdnn');
     });
   }
 

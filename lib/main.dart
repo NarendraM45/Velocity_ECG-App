@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared/theme/app_theme.dart';
+import 'features/analytics/hrv_trend_screen.dart';
+import 'features/analytics/baseline_calibration_service.dart';
 import 'features/monitor/monitor_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/reports/reports_screen.dart';
@@ -21,12 +24,19 @@ import 'features/alerts/emergency_overlay.dart';
 import 'features/alerts/emergency_sos_controller.dart';
 import 'features/alerts/alert_service.dart';
 import 'widgets/connectivity_status_bar.dart';
+import 'widgets/hud_toast.dart';
 
 // Auth screens
+import 'features/auth/biometric_gate_screen.dart';
+import 'features/auth/consent_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
 import 'features/auth/register_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/caregiver/caregiver_service.dart';
+import 'features/caregiver/caregiver_setup_screen.dart';
+import 'features/network/device_discovery_screen.dart';
+import 'features/security/security_audit_screen.dart';
 
 import 'features/anomaly/services/anomaly_capture_service.dart';
 import 'features/alerts/alert_threshold_model.dart';
@@ -39,6 +49,18 @@ import 'core/models/ecg_annotation.dart';
 import 'features/alerts/models/emergency_contact.dart';
 import 'core/providers/settings_provider.dart';
 import 'core/providers/auth_provider.dart';
+import 'models/connection_quality_log.dart';
+import 'models/consent_record.dart';
+import 'models/device_binding.dart';
+import 'models/offline_buffer_frame.dart';
+import 'models/security_audit_log.dart';
+import 'models/user_baseline.dart';
+import 'providers/app_state_providers.dart';
+import 'security/device_attestation_service.dart';
+import 'security/replay_guard.dart';
+import 'services/app_lifecycle_observer.dart';
+import 'services/connection_quality_monitor.dart';
+import 'services/offline_buffer_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +101,12 @@ void main() async {
       BreathingSessionSchema,
       EcgAnnotationSchema,
       EmergencyContactSchema,
+      SecurityAuditLogSchema,
+      ConnectionQualityLogSchema,
+      OfflineBufferFrameSchema,
+      UserBaselineSchema,
+      ConsentRecordSchema,
+      DeviceBindingSchema,
     ],
     directory: dir.path,
   );
@@ -116,61 +144,102 @@ CustomTransitionPage<void> _buildFadeSlideTransition({
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
   RouterNotifier(this._ref) {
-    _ref.listen<AuthState>(
-      authProvider,
+    _ref.listen<AuthState>(authProvider, (_, __) => notifyListeners());
+    _ref.listen<bool>(consentGivenPreferenceProvider, (_, __) => notifyListeners());
+    _ref.listen<DateTime?>(
+      biometricAuthTimestampProvider,
       (_, __) => notifyListeners(),
     );
   }
 }
 
 // ── Router Provider ──────────────────────────────────────────────────────────
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final routerProvider = Provider<GoRouter>((ref) {
   final notifier = RouterNotifier(ref);
 
   return GoRouter(
+    navigatorKey: _rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: notifier,
-    redirect: (context, state) {
+    redirect: (context, state) async {
       final authState = ref.read(authProvider);
-      
       final isAuth = authState.status == AuthStatus.authenticated;
       final isUnknown = authState.status == AuthStatus.unknown;
-      final onboardingComplete =
-          SharedPreferences.getInstance().then((p) => p.getBool('onboarding_complete') ?? false);
+      final prefs = await SharedPreferences.getInstance();
+      final consentGiven = prefs.getBool('consent_given') ?? false;
+      final onboardingComplete = prefs.getBool('onboarding_complete') ?? false;
       
+      // Default to false. Only require biometric if specifically enabled and we are on iOS/Android.
+      final isMobile = Platform.isAndroid || Platform.isIOS;
+      final biometricLockEnabled = isMobile && (prefs.getBool('biometric_lock_enabled') ?? false);
+      
+      final biometricTimestamp = ref.read(biometricAuthTimestampProvider);
+
       final loc = state.uri.toString();
       final inSplash = loc == '/splash';
+      final inConsent = loc == '/consent';
       final inOnboarding = loc == '/onboarding';
+      final inBiometricGate = loc.startsWith('/biometric-gate');
       final inLogin = loc == '/login';
       final inOtp = loc.startsWith('/otp');
       final inRegister = loc.startsWith('/register');
       final inAuthFlow = inLogin || inOtp || inRegister;
 
-      // Until status is known, let it sit on splash
+      if (!consentGiven) {
+        return inConsent ? null : '/consent';
+      }
+
       if (isUnknown) return inSplash ? null : '/splash';
 
-      return onboardingComplete.then((isOnboarded) {
-        if (!isOnboarded) {
-          if (inSplash || inOnboarding) return null;
-          return '/onboarding';
+      if (!onboardingComplete) {
+        if (inSplash || inOnboarding) return null;
+        return '/onboarding';
+      }
+
+      if (inOnboarding) {
+        return isAuth ? '/monitor' : '/login';
+      }
+
+      if (inSplash && !isUnknown) {
+        if (isAuth) {
+          return biometricLockEnabled && biometricTimestamp == null
+              ? '/biometric-gate?from=/monitor'
+              : '/monitor';
         }
+        return '/login';
+      }
 
-        if (inOnboarding) {
-          return isAuth ? '/monitor' : '/login';
-        }
+      if (!isAuth && !inAuthFlow) return '/login';
+      if (isAuth && inAuthFlow) {
+        return biometricLockEnabled && biometricTimestamp == null
+            ? '/biometric-gate?from=/monitor'
+            : '/monitor';
+      }
 
-        if (inSplash && !isUnknown) {
-          if (isAuth) return '/monitor';
-          return '/login';
-        }
+      if (isAuth &&
+          biometricLockEnabled &&
+          biometricTimestamp == null &&
+          !inBiometricGate) {
+        return '/biometric-gate?from=$loc';
+      }
 
-        if (!isAuth && !inAuthFlow) return '/login';
-        if (isAuth && inAuthFlow) return '/monitor';
+      if (inBiometricGate && (!biometricLockEnabled || biometricTimestamp != null)) {
+        final from = state.uri.queryParameters['from'];
+        return from?.isNotEmpty == true ? from : '/monitor';
+      }
 
-        return null;
-      });
+      return null;
     },
     routes: [
+      GoRoute(
+        path: '/consent',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: const ConsentScreen(),
+        ),
+      ),
       GoRoute(
         path: '/splash',
         pageBuilder: (_, state) => _buildFadeSlideTransition(
@@ -206,6 +275,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: RegisterScreen(phone: state.extra as String),
         ),
       ),
+      GoRoute(
+        path: '/biometric-gate',
+        pageBuilder: (_, state) => _buildFadeSlideTransition(
+          key: state.pageKey,
+          child: const BiometricGateScreen(),
+        ),
+      ),
       // Main app shell with animated transitions
       ShellRoute(
         builder: (context, state, child) => _ScaffoldWithBottomNavBar(child: child),
@@ -232,6 +308,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/reports/hrv-trends',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const HrvTrendScreen(),
+            ),
+          ),
+          GoRoute(
             path: '/settings',
             pageBuilder: (_, state) => _buildFadeSlideTransition(
               key: state.pageKey,
@@ -252,6 +335,34 @@ final routerProvider = Provider<GoRouter>((ref) {
               child: const EmergencyContactScreen(),
             ),
           ),
+          GoRoute(
+            path: '/settings/device-discovery',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const DeviceDiscoveryScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings/caregiver-network',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const CaregiverSetupScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings/security-audit',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const SecurityAuditScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings/consent',
+            pageBuilder: (_, state) => _buildFadeSlideTransition(
+              key: state.pageKey,
+              child: const ConsentScreen(readOnly: true),
+            ),
+          ),
         ],
       ),
     ],
@@ -259,17 +370,43 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 // ── Root App ──────────────────────────────────────────────────────────────────
-class EcgSuasApp extends ConsumerWidget {
+class EcgSuasApp extends ConsumerStatefulWidget {
   const EcgSuasApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<EcgSuasApp> createState() => _EcgSuasAppState();
+}
+
+class _EcgSuasAppState extends ConsumerState<EcgSuasApp> {
+  AppLifecycleObserver? _lifecycleObserver;
+  bool _observerRegistered = false;
+
+  @override
+  void dispose() {
+    if (_lifecycleObserver != null) {
+      WidgetsBinding.instance.removeObserver(_lifecycleObserver!);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
     final router = ref.watch(routerProvider);
 
     // Initialize core background services
     ref.watch(anomalyCaptureServiceProvider);
     ref.watch(alertServiceProvider);
+    ref.watch(connectionQualityMonitorProvider);
+    ref.watch(offlineBufferServiceProvider);
+    ref.watch(caregiverServiceProvider);
+    unawaited(ref.read(baselineCalibrationServiceProvider).calibrateIfReady());
+
+    _lifecycleObserver ??= AppLifecycleObserver(ref: ref, router: router);
+    if (!_observerRegistered) {
+      WidgetsBinding.instance.addObserver(_lifecycleObserver!);
+      _observerRegistered = true;
+    }
 
     return MaterialApp.router(
       title: 'ECG-SUAS',
@@ -435,6 +572,7 @@ class _ScaffoldWithBottomNavBar extends ConsumerStatefulWidget {
 
 class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNavBar> {
   OverlayEntry? _sosEntry;
+  OverlayEntry? _attestationEntry;
 
   @override
   void initState() {
@@ -446,6 +584,30 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
           _removeSosOverlay();
         } else {
           _showSosOverlay(next);
+        }
+      },
+      fireImmediately: true,
+    );
+    ref.listenManual<AsyncValue<ReplayAttackDetectedEvent>>(
+      replayAttackEventsProvider,
+      (_, next) {
+        next.whenData((event) {
+          HudToast.show(
+            context,
+            message: 'Replay packet detected and blocked',
+            type: HudToastType.warning,
+          );
+        });
+      },
+      fireImmediately: true,
+    );
+    ref.listenManual<String?>(
+      deviceAttestationErrorProvider,
+      (_, next) {
+        if (next == null || next.isEmpty) {
+          _removeAttestationOverlay();
+        } else {
+          _showAttestationOverlay(next);
         }
       },
       fireImmediately: true,
@@ -529,13 +691,67 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
   }
 
   void _removeSosOverlay() {
-    _sosEntry?.remove();
+    if (_sosEntry != null && _sosEntry!.mounted) {
+      _sosEntry!.remove();
+    }
     _sosEntry = null;
+  }
+
+  void _showAttestationOverlay(String message) {
+    _removeAttestationOverlay();
+    _attestationEntry = OverlayEntry(
+      builder: (_) => Material(
+        color: Colors.black.withValues(alpha: 0.92),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.warning_amber_rounded, color: AppTheme.alert, size: 72),
+                const SizedBox(height: 16),
+                const Text(
+                  'UNVERIFIED DEVICE',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 22,
+                    letterSpacing: 2,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 20),
+                OutlinedButton(
+                  onPressed: () {
+                    ref.read(deviceAttestationErrorProvider.notifier).state = null;
+                  },
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context, rootOverlay: true).insert(_attestationEntry!);
+  }
+
+  void _removeAttestationOverlay() {
+    if (_attestationEntry != null && _attestationEntry!.mounted) {
+      _attestationEntry!.remove();
+    }
+    _attestationEntry = null;
   }
 
   @override
   void dispose() {
     _removeSosOverlay();
+    _removeAttestationOverlay();
     super.dispose();
   }
 

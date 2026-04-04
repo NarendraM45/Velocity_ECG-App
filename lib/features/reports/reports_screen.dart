@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models/ecg_session.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/storage_service.dart';
+import '../auth/biometric_service.dart';
+import '../export/fhir_export_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../history/history_detail_screen.dart';
 
@@ -19,6 +22,11 @@ class ReportsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('REPORTS & EXPORT'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.show_chart),
+            onPressed: () => context.push('/reports/hrv-trends'),
+            tooltip: 'HRV Trends',
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.invalidate(sessionsListProvider),
@@ -152,12 +160,12 @@ class _StatChip extends StatelessWidget {
   }
 }
 
-class _SessionReportTile extends StatelessWidget {
+class _SessionReportTile extends ConsumerWidget {
   final EcgSession session;
   const _SessionReportTile({required this.session});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final duration = session.endTime?.difference(session.startTime).inMinutes ?? 0;
     final date = session.startTime.toString().substring(0, 16);
 
@@ -204,18 +212,46 @@ class _SessionReportTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Material(
-                color: AppTheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => PdfExportService.generateAndPrintSession(session),
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(Icons.picture_as_pdf, color: AppTheme.primary, size: 22),
-                  ),
-                ),
-              ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Material(
+                                color: AppTheme.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => BiometricGuard.protect(
+                                    context,
+                                    ref,
+                                    () => PdfExportService.generateAndPrintSession(session),
+                                    reason: 'Authenticate to export ECG PDF',
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(8),
+                                    child: Icon(Icons.picture_as_pdf, color: AppTheme.primary, size: 22),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Material(
+                                color: AppTheme.alert.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => BiometricGuard.protect(
+                                    context,
+                                    ref,
+                                    () => ref.read(fhirExportServiceProvider).shareObservation(session),
+                                    reason: 'Authenticate to export FHIR data',
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.all(8),
+                                    child: Icon(Icons.data_object, color: AppTheme.alert, size: 22),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
             ],
           ),
         ),

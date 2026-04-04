@@ -69,3 +69,24 @@ class MqttBrokerNotifier extends StateNotifier<String> {
     state = ip;
   }
 }
+
+final mqttBrokerPortProvider = StateNotifierProvider<MqttBrokerPortNotifier, int>((ref) {
+  return MqttBrokerPortNotifier();
+});
+
+class MqttBrokerPortNotifier extends StateNotifier<int> {
+  MqttBrokerPortNotifier() : super(8883) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    state = prefs.getInt('mqtt_broker_port') ?? 8883;
+  }
+
+  Future<void> update(int port) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('mqtt_broker_port', port);
+    state = port;
+  }
+}

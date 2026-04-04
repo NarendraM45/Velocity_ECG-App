@@ -1,7 +1,7 @@
-import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:isar/isar.dart';
 
+import '../../../core/models/ml_result.dart';
+import '../../../core/models/vitals_frame.dart';
 import '../../../core/services/mqtt_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../models/anomaly_clip.dart';
@@ -9,21 +9,18 @@ import '../models/anomaly_clip.dart';
 final anomalyCaptureServiceProvider = Provider<AnomalyCaptureService>((ref) {
   final service = AnomalyCaptureService(ref);
 
-  // Monitor vitals stream to maintain a rolling buffer
-  final vitalsSub = ref.read(vitalsStreamProvider.stream).listen((frame) {
-    service._addVitalFrame(frame.rawValue.toDouble(), frame.bpm);
+  ref.listen<AsyncValue<VitalsFrame>>(vitalsStreamProvider, (_, next) {
+    next.whenData((frame) {
+      service._addVitalFrame(frame.rawValue.toDouble(), frame.bpm);
+    });
   });
 
-  // Monitor ML stream for trigger events
-  final mlSub = ref.read(mlStreamProvider.stream).listen((mlResult) {
-    if (mlResult.arrhythmia != 'Normal') {
-      service._handleAnomalyTrigger(mlResult.arrhythmia);
-    }
-  });
-
-  ref.onDispose(() {
-    vitalsSub.cancel();
-    mlSub.cancel();
+  ref.listen<AsyncValue<MLResult>>(mlStreamProvider, (_, next) {
+    next.whenData((mlResult) {
+      if (mlResult.arrhythmia != 'Normal') {
+        service._handleAnomalyTrigger(mlResult.arrhythmia);
+      }
+    });
   });
 
   return service;

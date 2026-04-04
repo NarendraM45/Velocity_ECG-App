@@ -82,11 +82,19 @@ class AlertService {
     _checkEmergencySos(frame);
 
     final thresholds = await ref.read(alertThresholdsProvider.future).catchError((_) => AlertThresholdModel());
+    final baseline = await ref.read(storageServiceProvider).getUserBaseline();
 
     String? alertReason;
-    if (frame.bpm > thresholds.upperBpm) {
+    final lower = baseline?.isCalibrated == true
+        ? (baseline!.restingHR * 0.8).round()
+        : thresholds.lowerBpm;
+    final upper = baseline?.isCalibrated == true
+        ? (baseline!.restingHR * 1.2).round()
+        : thresholds.upperBpm;
+
+    if (frame.bpm > upper) {
       alertReason = "TACHYCARDIA";
-    } else if (frame.bpm < thresholds.lowerBpm && frame.bpm > 0) {
+    } else if (frame.bpm < lower && frame.bpm > 0) {
       alertReason = "BRADYCARDIA";
     }
 

@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../core/services/storage_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../widgets/ecg_sparkline_painter.dart';
+import '../auth/biometric_service.dart';
 import 'history_detail_screen.dart';
 import '../anomaly/anomaly_replay_screen.dart';
 import 'session_compare_screen.dart';
@@ -273,9 +274,16 @@ class _SessionsListView extends ConsumerWidget {
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
                               onTap: () {
-                                Navigator.push(
+                                BiometricGuard.protect(
                                   context,
-                                  MaterialPageRoute(builder: (_) => QrShareScreen.share(session: s)),
+                                  ref,
+                                  () async {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(builder: (_) => QrShareScreen.share(session: s)),
+                                    );
+                                  },
+                                  reason: 'Authenticate to share secure session data',
                                 );
                               },
                               child: const Padding(
@@ -367,11 +375,18 @@ class _AnomalyClipsView extends ConsumerWidget {
                 subtitle: Text('${clip.timestamp.toString().substring(0, 19)} • Peak BPM: ${clip.peakBpm}'),
                 trailing: const Icon(Icons.play_circle_fill, color: AppTheme.primary, size: 32),
                 onTap: () {
-                  Navigator.push(
+                  BiometricGuard.protect(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) => AnomalyReplayScreen(clip: clip),
-                    ),
+                    ref,
+                    () async {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AnomalyReplayScreen(clip: clip),
+                        ),
+                      );
+                    },
+                    reason: 'Authenticate to view anomaly clips',
                   );
                 },
               ),
@@ -386,4 +401,3 @@ class _AnomalyClipsView extends ConsumerWidget {
     );
   }
 }
-

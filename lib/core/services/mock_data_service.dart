@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import '../models/vitals_frame.dart';
@@ -67,6 +68,8 @@ class MockDataService {
       seq: _seq,
       seqGap: 0,
       serverTs: DateTime.now().millisecondsSinceEpoch,
+      nonce: _generateNonce(_seq),
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
       receivedAt: DateTime.now().toUtc(),
     );
 
@@ -86,6 +89,8 @@ class MockDataService {
       rmssd: 28 + _rng.nextDouble() * 8,
       noiseFlag: false,
       mlLatencyMs: 38 + _rng.nextDouble() * 12,
+      nonce: _generateNonce(_mlSeq + 100000),
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
     );
 
     _mlController.add(result);
@@ -124,5 +129,16 @@ class MockDataService {
 
   double _gaussian(double x, double mu, double sigma) {
     return exp(-pow(x - mu, 2) / (2 * sigma * sigma));
+  }
+
+  String _generateNonce(int seed) {
+    final time = DateTime.now().microsecondsSinceEpoch;
+    return base64Url.encode(
+      List<int>.generate(
+        16,
+        (index) => ((time >> (index % 8)) ^ seed ^ _rng.nextInt(255)) & 0xFF,
+        growable: false,
+      ),
+    );
   }
 }

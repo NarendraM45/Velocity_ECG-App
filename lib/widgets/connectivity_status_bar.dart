@@ -10,7 +10,7 @@ class ConnectivityStatusBar extends ConsumerWidget implements PreferredSizeWidge
   const ConnectivityStatusBar({super.key});
 
   @override
-  Size get preferredSize => const Size.fromHeight(4.0);
+  Size get preferredSize => const Size.fromHeight(24.0);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,7 +76,8 @@ class ConnectivityStatusBar extends ConsumerWidget implements PreferredSizeWidge
     }
 
     return Tooltip(
-      message: 'Cipher: ${status.activeCipher}\nLatency: ${status.latencyMs}ms\nBroker: ${status.brokerIp}',
+      message:
+          'Cipher: ${status.activeCipher}\nLatency: ${status.latencyMs}ms\nBroker: ${status.brokerIp}:${status.brokerPort}\nTLS: ${status.tlsVerified ? 'verified' : 'not verified'}',
       textStyle: const TextStyle(fontFamily: 'RobotoMono', color: Colors.white, fontSize: 12),
       decoration: BoxDecoration(
         color: const Color(0xFF080C18),
@@ -84,7 +85,29 @@ class ConnectivityStatusBar extends ConsumerWidget implements PreferredSizeWidge
         borderRadius: BorderRadius.circular(4),
       ),
       triggerMode: TooltipTriggerMode.longPress,
-      child: bar,
+      child: Container(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(child: bar),
+            const SizedBox(width: 8),
+            if (status.tlsVerified)
+              const Icon(Icons.lock, color: AppTheme.safe, size: 14)
+            else
+              const Icon(Icons.lock_open, color: AppTheme.warning, size: 14),
+            const SizedBox(width: 6),
+            Text(
+              status.connectionState.name.toUpperCase(),
+              style: TextStyle(
+                color: barColor,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

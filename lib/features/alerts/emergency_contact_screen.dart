@@ -112,7 +112,7 @@ class EmergencyContactScreen extends ConsumerWidget {
                     title: const Text('Primary'),
                     subtitle: const Text('Default recipient for SOS SMS'),
                     value: isPrimary,
-                    activeColor: AppTheme.primary,
+                    activeThumbColor: AppTheme.primary,
                     onChanged: (v) => setState(() => isPrimary = v),
                   ),
                 ],

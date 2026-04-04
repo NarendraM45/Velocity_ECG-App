@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,7 +169,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
 
               Text(
                 'Sent to ${widget.phone}',
-                style: TextStyle(color: AppTheme.textSecondary),
+                style: const TextStyle(color: AppTheme.textSecondary),
               ).animate().fadeIn(delay: 100.ms),
 
               const SizedBox(height: 8),
@@ -189,7 +188,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                     snap.hasData && snap.data!.isNotEmpty
                         ? '📱 Auto-read enabled (hash: ${snap.data})'
                         : '📱 Auto-read active',
-                    style: TextStyle(color: AppTheme.safe, fontSize: 11),
+                    style: const TextStyle(color: AppTheme.safe, fontSize: 11),
                   ),
                 ),
               ).animate().fadeIn(delay: 200.ms),
@@ -205,7 +204,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                     fontWeight: FontWeight.bold,
                     letterSpacing: 8,
                   ),
-                  colorBuilder: FixedColorBuilder(AppTheme.primary),
+                  colorBuilder: const FixedColorBuilder(AppTheme.primary),
                   lineHeight: 2,
                 ),
                 currentCode: _currentOtp,
@@ -242,7 +241,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                 children: [
                   Text(
                     "Didn't receive it? ",
-                    style: TextStyle(color: AppTheme.textSecondary),
+                    style: const TextStyle(color: AppTheme.textSecondary),
                   ),
                   _resendCountdown > 0
                       ? Text(

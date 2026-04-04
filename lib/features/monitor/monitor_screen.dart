@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'widgets/live_ecg_card.dart';
 import 'widgets/bpm_card.dart';
 import 'widgets/security_card.dart';
+import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 import '../breathing/breathing_guide_screen.dart';
 
-class MonitorScreen extends StatelessWidget {
+class MonitorScreen extends ConsumerWidget {
   const MonitorScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offlineBuffering = ref.watch(offlineBufferActiveProvider);
+    final bufferedCount = ref.watch(bufferedFramesCountProvider);
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -69,10 +73,11 @@ class MonitorScreen extends StatelessWidget {
                   width: 8, height: 8,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppTheme.safe,
+                    color: offlineBuffering ? AppTheme.warning : AppTheme.safe,
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.safe.withValues(alpha: 0.6),
+                        color: (offlineBuffering ? AppTheme.warning : AppTheme.safe)
+                            .withValues(alpha: 0.6),
                         blurRadius: 6,
                         spreadRadius: 1,
                       ),
@@ -82,10 +87,10 @@ class MonitorScreen extends StatelessWidget {
                     .animate(onPlay: (c) => c.repeat(reverse: true))
                     .scaleXY(begin: 1.0, end: 1.4, duration: 800.ms),
                 const SizedBox(width: 6),
-                const Text(
-                  'LIVE',
+                Text(
+                  offlineBuffering ? 'BUFFERING' : 'LIVE',
                   style: TextStyle(
-                    color: AppTheme.safe,
+                    color: offlineBuffering ? AppTheme.warning : AppTheme.safe,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1.5,
@@ -103,6 +108,23 @@ class MonitorScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 children: [
+                  if (offlineBuffering)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.warning.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.warning.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Text(
+                        'Recording offline - $bufferedCount frames buffered',
+                        style: const TextStyle(color: AppTheme.warning),
+                      ),
+                    ),
                   // ECG waveform — main visual, enters with a fade + slight scale
                   Expanded(
                     flex: 2,

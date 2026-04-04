@@ -22,6 +22,9 @@ class EcgSession {
   double maxBpm = 0.0;
 
   double avgStressIndex = 0.0;
+  double avgSdnn = 0.0;
+  double avgRmssd = 0.0;
+  double averageConnectionQualityScore = 100.0;
   String dominantArrhythmia = "Normal";
 
   // Optional string to hold encrypted notes or manual interpretations

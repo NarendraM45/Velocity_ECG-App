@@ -3,19 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../anomaly/models/anomaly_clip.dart';
+import '../../core/models/ecg_session.dart';
 import '../../shared/theme/app_theme.dart';
+import '../export/fhir_export_service.dart';
 import '../monitor/widgets/ecg_painter.dart';
 
-class AnomalyReplayScreen extends StatefulWidget {
+class AnomalyReplayScreen extends ConsumerStatefulWidget {
   final AnomalyClip clip;
 
   const AnomalyReplayScreen({super.key, required this.clip});
 
   @override
-  State<AnomalyReplayScreen> createState() => _AnomalyReplayScreenState();
+  ConsumerState<AnomalyReplayScreen> createState() => _AnomalyReplayScreenState();
 }
 
-class _AnomalyReplayScreenState extends State<AnomalyReplayScreen> {
+class _AnomalyReplayScreenState extends ConsumerState<AnomalyReplayScreen> {
   int _currentIndex = 0;
   Timer? _timer;
   bool _isPlaying = false;
@@ -69,6 +71,23 @@ class _AnomalyReplayScreenState extends State<AnomalyReplayScreen> {
       appBar: AppBar(
         title: const Text('Anomaly Replay'),
         backgroundColor: AppTheme.alert.withValues(alpha: 0.1),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.data_object),
+            tooltip: 'Export FHIR R4',
+            onPressed: () {
+              final pseudoSession = EcgSession()
+                ..deviceId = 'ANOMALY_${widget.clip.id}'
+                ..startTime = widget.clip.timestamp
+                ..endTime = widget.clip.timestamp
+                ..avgBpm = widget.clip.peakBpm.toDouble()
+                ..dominantArrhythmia = widget.clip.anomalyType
+                ..avgSdnn = 0
+                ..avgRmssd = 0;
+              ref.read(fhirExportServiceProvider).shareObservation(pseudoSession);
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [

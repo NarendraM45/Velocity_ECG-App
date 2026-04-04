@@ -8,6 +8,8 @@ class MLResult {
   final double rmssd;             
   final bool noiseFlag;
   final double mlLatencyMs;
+  final String nonce;
+  final int timestampMs;
 
   MLResult({
     required this.deviceId,
@@ -19,6 +21,8 @@ class MLResult {
     required this.rmssd,
     required this.noiseFlag,
     required this.mlLatencyMs,
+    required this.nonce,
+    required this.timestampMs,
   });
 
   factory MLResult.fromJson(Map<String, dynamic> json) {
@@ -32,6 +36,8 @@ class MLResult {
       rmssd: (json['rmssd'] as num?)?.toDouble() ?? 0.0,
       noiseFlag: (json['noise_flag'] as bool?) ?? false,
       mlLatencyMs: (json['ml_latency_ms'] as num?)?.toDouble() ?? 0.0,
+      nonce: json['nonce'] as String? ?? '',
+      timestampMs: (json['timestamp_ms'] as num?)?.toInt() ?? 0,
     );
   }
 }

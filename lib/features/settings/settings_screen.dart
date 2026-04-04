@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/providers/settings_provider.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/services/mqtt_service.dart';
+import '../../core/services/storage_service.dart';
+import '../../features/analytics/baseline_calibration_service.dart';
 import '../alerts/emergency_sos_controller.dart';
+import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../widgets/hud_toast.dart';
+import '../auth/biometric_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -21,6 +26,8 @@ class SettingsScreen extends ConsumerWidget {
     final mqttState = ref.watch(mqttServiceProvider);
     final authState = ref.watch(authProvider);
     final debugSos = ref.watch(sosDebugSimulationProvider);
+    final biometricLock = ref.watch(biometricLockEnabledProvider);
+    final bufferedFrames = ref.watch(bufferedFramesCountProvider);
 
     final isDark = themeMode == ThemeMode.dark;
     final user = authState.user;
@@ -152,12 +159,11 @@ class SettingsScreen extends ConsumerWidget {
                               const SizedBox(height: 8),
                               _BrokerIpField(
                                 initialValue: brokerIp,
+                                onScan: () => context.push('/settings/device-discovery'),
                                 onSave: (ip) async {
-                                  final messenger = ScaffoldMessenger.of(context);
                                   await ref.read(mqttBrokerIpProvider.notifier).update(ip);
                                   if (!context.mounted) return;
                                   ref.read(mqttServiceProvider.notifier).reconnect();
-                                  messenger.hideCurrentSnackBar();
                                   HudToast.show(
                                     context,
                                     message: 'Broker IP updated. Reconnecting...',
@@ -260,9 +266,69 @@ class SettingsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const _InfoRow('Encryption', 'ASCON-128 + AES-256-GCM'),
-                  const _InfoRow('Transport', 'MQTT over TCP (mTLS in prod)'),
+                  const _InfoRow('Transport', 'TLS 1.3 MQTT'),
                   const _InfoRow('Key Storage', 'ESP32 eFuse Hardware Root'),
                   const _InfoRow('Local Storage', 'Isar NoSQL (on-device)'),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.fingerprint, color: AppTheme.primary),
+                    title: const Text('Biometric Lock'),
+                    subtitle: const Text('Require biometrics on open, resume, and sensitive actions'),
+                    value: biometricLock,
+                    onChanged: (enabled) async {
+                      if (!enabled) {
+                        final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Disable biometric lock?'),
+                                content: const Text(
+                                  'Disabling biometric lock reduces data security. Are you sure?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text(
+                                      'Disable',
+                                      style: TextStyle(color: AppTheme.alert),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ) ??
+                            false;
+                        if (!confirmed) return;
+                      } else {
+                        try {
+                          final result = await ref.read(biometricServiceProvider).authenticate(
+                            reason: 'Authenticate to enable App Lock',
+                          );
+                          if (result != BiometricResult.success) {
+                            if (!context.mounted) return;
+                            HudToast.show(
+                              context,
+                              message: 'Authentication failed. Please check your device settings.',
+                              type: HudToastType.error,
+                            );
+                            return;
+                          }
+                        } catch (e) {
+                          if (!context.mounted) return;
+                          HudToast.show(
+                            context,
+                            message: 'Biometric hardware unavailable.',
+                            type: HudToastType.error,
+                          );
+                          return;
+                        }
+                      }
+                      await ref.read(biometricLockEnabledProvider.notifier).setValue(enabled);
+                    },
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.link_off, color: AppTheme.alert),
@@ -271,13 +337,94 @@ class SettingsScreen extends ConsumerWidget {
                       side: const BorderSide(color: AppTheme.alert),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () {
-                      ref.read(mqttServiceProvider.notifier).resetBinding();
+                    onPressed: () async {
+                      await ref.read(mqttServiceProvider.notifier).resetBinding();
+                      if (!context.mounted) return;
                       HudToast.show(
                         context,
                         message: 'Device binding cleared.',
                         type: HudToastType.warning,
                       );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.tune, color: AppTheme.primary),
+                    label: const Text('Recalibrate Baseline'),
+                    onPressed: () async {
+                      await ref.read(baselineCalibrationServiceProvider).resetBaseline();
+                      if (!context.mounted) return;
+                      HudToast.show(
+                        context,
+                        message: 'Baseline calibration reset.',
+                        type: HudToastType.info,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.admin_panel_settings_outlined, color: AppTheme.primary),
+                    title: const Text('Security Audit Log'),
+                    subtitle: const Text('View TLS, replay, attestation, and biometric events'),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => context.push('/settings/security-audit'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.groups_outlined, color: AppTheme.primary),
+                    title: const Text('Caregiver Network'),
+                    subtitle: const Text('Pair caregiver devices for alert forwarding'),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => context.push('/settings/caregiver-network'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.primary),
+                    title: const Text('View Consent & Privacy Policy'),
+                    trailing: const Icon(Icons.chevron_right, size: 20),
+                    onTap: () => context.push('/settings/consent'),
+                  ),
+                  const SizedBox(height: 8),
+                  _InfoRow('Buffered Frames', '$bufferedFrames'),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.delete_forever_outlined, color: AppTheme.alert),
+                    label: const Text(
+                      'Withdraw Consent',
+                      style: TextStyle(color: AppTheme.alert),
+                    ),
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Withdraw consent?'),
+                              content: const Text(
+                                'This clears all local ECG-SUAS data and returns to the consent screen.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text(
+                                    'Withdraw',
+                                    style: TextStyle(color: AppTheme.alert),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ) ??
+                          false;
+                      if (!confirmed) return;
+                      if (!context.mounted) return;
+                      final router = GoRouter.of(context);
+                      await ref.read(storageServiceProvider).clearAll();
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.clear();
+                      router.go('/consent');
                     },
                   ),
                 ],
@@ -392,8 +539,13 @@ class _InfoRow extends StatelessWidget {
 
 class _BrokerIpField extends StatefulWidget {
   final String initialValue;
+  final VoidCallback onScan;
   final ValueChanged<String> onSave;
-  const _BrokerIpField({required this.initialValue, required this.onSave});
+  const _BrokerIpField({
+    required this.initialValue,
+    required this.onScan,
+    required this.onSave,
+  });
 
   @override
   State<_BrokerIpField> createState() => _BrokerIpFieldState();
@@ -432,6 +584,12 @@ class _BrokerIpFieldState extends State<_BrokerIpField> {
           ),
         ),
         const SizedBox(width: 8),
+        IconButton(
+          onPressed: widget.onScan,
+          icon: const Icon(Icons.radar, color: AppTheme.primary),
+          tooltip: 'Find device',
+        ),
+        const SizedBox(width: 4),
         ElevatedButton(
           onPressed: () => widget.onSave(_ctrl.text.trim()),
           style: ElevatedButton.styleFrom(

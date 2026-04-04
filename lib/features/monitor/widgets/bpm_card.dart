@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../../../core/services/storage_service.dart';
 import '../../../core/services/mqtt_service.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../../../widgets/odometer_widget.dart';
@@ -19,11 +20,18 @@ class BpmCard extends ConsumerWidget {
       loading: () => 0,
       error: (_, __) => 0,
     );
+    final baseline = ref.watch(userBaselineProvider).valueOrNull;
 
     final safeBpm = bpm > 30 ? bpm : 60;
     final msPulse = (60000 / safeBpm).clamp(200, 2000).toInt();
 
-    final isNormal = bpm >= 60 && bpm <= 100;
+    final lower = baseline?.isCalibrated == true
+        ? (baseline!.restingHR * 0.8).round()
+        : 60;
+    final upper = baseline?.isCalibrated == true
+        ? (baseline!.restingHR * 1.2).round()
+        : 100;
+    final isNormal = bpm >= lower && bpm <= upper;
     final color = bpm == 0 ? AppTheme.textSecondary : (isNormal ? AppTheme.safe : AppTheme.warning);
 
     return Card(

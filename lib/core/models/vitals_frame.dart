@@ -6,6 +6,8 @@ class VitalsFrame {
   final int seq;
   final int seqGap;        
   final int serverTs;      
+  final String nonce;
+  final int timestampMs;
   final DateTime receivedAt; 
 
   VitalsFrame({
@@ -16,6 +18,8 @@ class VitalsFrame {
     required this.seq,
     required this.seqGap,
     required this.serverTs,
+    required this.nonce,
+    required this.timestampMs,
     required this.receivedAt,
   });
 
@@ -31,6 +35,8 @@ class VitalsFrame {
       seq: (json['seq'] as num).toInt(),
       seqGap: (json['seq_gap'] as num).toInt(),
       serverTs: (json['server_ts'] as num).toInt(),
+      nonce: json['nonce'] as String? ?? '',
+      timestampMs: (json['timestamp_ms'] as num?)?.toInt() ?? 0,
       receivedAt: DateTime.now().toUtc(),
     );
   }

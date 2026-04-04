@@ -89,7 +89,6 @@ class _ThresholdSettingsScreenState extends ConsumerState<ThresholdSettingsScree
               max: 60,
               divisions: 30,
               label: _lowerBpm.round().toString(),
-              activeColor: AppTheme.alert,
               onChanged: (value) => setState(() => _lowerBpm = value),
             ),
             const SizedBox(height: 24),
@@ -105,7 +104,6 @@ class _ThresholdSettingsScreenState extends ConsumerState<ThresholdSettingsScree
               max: 200,
               divisions: 100,
               label: _upperBpm.round().toString(),
-              activeColor: AppTheme.alert,
               onChanged: (value) => setState(() => _upperBpm = value),
             ),
             const SizedBox(height: 48),
@@ -114,7 +112,7 @@ class _ThresholdSettingsScreenState extends ConsumerState<ThresholdSettingsScree
               title: const Text('Haptic Feedback'),
               subtitle: const Text('Vibrate device heavily during critical alerts'),
               value: _vibEnabled,
-              activeColor: AppTheme.primary,
+              activeThumbColor: AppTheme.primary,
               onChanged: (value) => setState(() => _vibEnabled = value),
             ),
             
@@ -122,7 +120,7 @@ class _ThresholdSettingsScreenState extends ConsumerState<ThresholdSettingsScree
               title: const Text('Local Notifications'),
               subtitle: const Text('Show a system notification allowing lock-screen bypass'),
               value: _notifEnabled,
-              activeColor: AppTheme.primary,
+              activeThumbColor: AppTheme.primary,
               onChanged: (value) => setState(() => _notifEnabled = value),
             ),
 

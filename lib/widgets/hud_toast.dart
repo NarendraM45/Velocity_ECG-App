@@ -13,17 +13,22 @@ class HudToast {
     HudToastType type = HudToastType.info,
     Duration duration = const Duration(milliseconds: 1800),
   }) {
-    _entry?.remove();
+    if (_entry != null && _entry!.mounted) {
+      _entry!.remove();
+    }
 
     final overlay = Overlay.of(context, rootOverlay: true);
-    _entry = OverlayEntry(
+    final currentEntry = OverlayEntry(
       builder: (ctx) => _HudToastView(message: message, type: type),
     );
-    overlay.insert(_entry!);
+    _entry = currentEntry;
+    overlay.insert(currentEntry);
 
     Future.delayed(duration, () {
-      _entry?.remove();
-      _entry = null;
+      if (_entry == currentEntry && _entry!.mounted) {
+        _entry!.remove();
+        _entry = null;
+      }
     });
   }
 }

@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/ecg_session.dart';
 import '../../core/services/pdf_service.dart';
+import '../auth/biometric_service.dart';
+import '../export/fhir_export_service.dart';
 import '../../shared/theme/app_theme.dart';
 
-class HistoryDetailScreen extends StatelessWidget {
+class HistoryDetailScreen extends ConsumerWidget {
   final EcgSession session;
 
   const HistoryDetailScreen({super.key, required this.session});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final duration = session.endTime?.difference(session.startTime).inMinutes ?? 0;
 
     return Scaffold(
@@ -25,7 +28,22 @@ class HistoryDetailScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.picture_as_pdf),
             tooltip: 'Export PDF',
-            onPressed: () => PdfExportService.generateAndPrintSession(session),
+            onPressed: () => BiometricGuard.protect(
+              context,
+              ref,
+              () => PdfExportService.generateAndPrintSession(session),
+              reason: 'Authenticate to export ECG PDF',
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.data_object),
+            tooltip: 'Export FHIR R4',
+            onPressed: () => BiometricGuard.protect(
+              context,
+              ref,
+              () => ref.read(fhirExportServiceProvider).shareObservation(session),
+              reason: 'Authenticate to export FHIR data',
+            ),
           ),
         ],
       ),
@@ -125,7 +143,12 @@ class HistoryDetailScreen extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   elevation: 0,
                 ),
-                onPressed: () => PdfExportService.generateAndPrintSession(session),
+                onPressed: () => BiometricGuard.protect(
+                  context,
+                  ref,
+                  () => PdfExportService.generateAndPrintSession(session),
+                  reason: 'Authenticate to export ECG PDF',
+                ),
               ),
             )
                 .animate()
