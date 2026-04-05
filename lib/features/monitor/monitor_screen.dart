@@ -162,10 +162,11 @@ class MonitorScreen extends ConsumerWidget {
                   const Expanded(flex: 2, child: LiveEcgCard()),
                   const SizedBox(height: 16),
                   // BPM + Security cards — bounded height row
-                  const IntrinsicHeight(
+                  Expanded(
+                    flex: 1,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                      children: const [
                         Expanded(child: BpmCard()),
                         SizedBox(width: 16),
                         Expanded(child: SecurityCard()),
