@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/security_provider.dart';
@@ -15,7 +16,6 @@ class SecurityCard extends ConsumerWidget {
     final deviceAttested = ref.watch(deviceAttestedProvider);
     final replayActive = ref.watch(replayGuardActiveProvider);
     final blockedPackets = ref.watch(blockedPacketsProvider);
-    final biometricAt = ref.watch(biometricAuthTimestampProvider);
     final sessionKeyStartedAt = ref.watch(sessionKeyStartedAtProvider);
     final quality = ref.watch(connectionQualityStateProvider);
     final attestationDev = ref.watch(attestationDevelopmentModeProvider);
@@ -24,123 +24,160 @@ class SecurityCard extends ConsumerWidget {
     final keyAgeMinutes = sessionKeyStartedAt == null
         ? 0
         : DateTime.now().toUtc().difference(sessionKeyStartedAt).inMinutes;
-    final biometricFresh = biometricAt != null &&
-        DateTime.now().toUtc().difference(biometricAt) < const Duration(minutes: 5);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => context.push('/settings/security-audit'),
-      child: Card(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'THREE-LAYER SECURITY MODEL',
-                      style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        letterSpacing: 1.4,
-                        fontSize: 10,
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => context.push('/settings/security-audit'),
+          child: Card(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'SECURITY MODEL',
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    letterSpacing: 1.4,
+                                    fontSize: 10,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _QualityBadge(score: quality.qualityScore),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          _StatusRow(
+                            label: 'Layer 0: ESP32 eFuse',
+                            status: attestationDev
+                                ? '[DEV]'
+                                : (deviceAttested ? '[OK]' : '[X]'),
+                            color: attestationDev
+                                ? AppTheme.warning
+                                : (deviceAttested
+                                      ? AppTheme.safe
+                                      : AppTheme.alert),
+                          ),
+                          _StatusRow(
+                            label: 'Layer 1: TLS 1.3',
+                            status: tlsVerified ? '[OK]' : '[X]',
+                            color: tlsVerified ? AppTheme.safe : AppTheme.alert,
+                          ),
+                          _StatusRow(
+                            label: 'Layer 2: AES-256-GCM',
+                            status: sessionKeyStartedAt == null
+                                ? '[X]'
+                                : '[OK]',
+                            color: sessionKeyStartedAt == null
+                                ? AppTheme.alert
+                                : AppTheme.safe,
+                          ),
+                          _StatusRow(
+                            label: 'Replay Guard',
+                            status: replayActive ? '[OK]' : '[X]',
+                            color: replayActive
+                                ? AppTheme.safe
+                                : AppTheme.alert,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Key Age: $keyAgeMinutes min',
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Latency',
+                                  value:
+                                      '${quality.latencyMs.toStringAsFixed(1)} ms',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Jitter',
+                                  value:
+                                      '${quality.jitterMs.toStringAsFixed(1)} ms',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Packet Loss',
+                                  value:
+                                      '${quality.packetLossPercent.toStringAsFixed(1)}%',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Throughput',
+                                  value:
+                                      '${quality.throughputPerSecond.toStringAsFixed(1)} msg/s',
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Blocked',
+                                  value: '$blockedPackets',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _MetricCell(
+                                  label: 'Seq Drops',
+                                  value: '$gapCount',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _QualityBadge(score: quality.qualityScore),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _StatusRow(
-                label: 'Layer 0: ESP32 eFuse',
-                status: attestationDev ? '[DEV]' : (deviceAttested ? '[OK]' : '[X]'),
-                color: attestationDev
-                    ? AppTheme.warning
-                    : (deviceAttested ? AppTheme.safe : AppTheme.alert),
-              ),
-              _StatusRow(
-                label: 'Layer 1: TLS 1.3',
-                status: tlsVerified ? '[OK]' : '[X]',
-                color: tlsVerified ? AppTheme.safe : AppTheme.alert,
-              ),
-              _StatusRow(
-                label: 'Layer 2: AES-256-GCM',
-                status: sessionKeyStartedAt == null ? '[X]' : '[OK]',
-                color: sessionKeyStartedAt == null ? AppTheme.alert : AppTheme.safe,
-              ),
-              _StatusRow(
-                label: 'Layer 3: Biometric Gate',
-                status: biometricFresh ? '[OK]' : '[X]',
-                color: biometricFresh ? AppTheme.safe : AppTheme.alert,
-              ),
-              _StatusRow(
-                label: 'Replay Guard',
-                status: replayActive ? '[OK]' : '[X]',
-                color: replayActive ? AppTheme.safe : AppTheme.alert,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Key Age: $keyAgeMinutes min',
-                style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCell(
-                      label: 'Latency',
-                      value: '${quality.latencyMs.toStringAsFixed(1)} ms',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MetricCell(
-                      label: 'Jitter',
-                      value: '${quality.jitterMs.toStringAsFixed(1)} ms',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCell(
-                      label: 'Packet Loss',
-                      value: '${quality.packetLossPercent.toStringAsFixed(1)}%',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MetricCell(
-                      label: 'Throughput',
-                      value: '${quality.throughputPerSecond.toStringAsFixed(1)} msg/s',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricCell(label: 'Blocked', value: '$blockedPackets'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _MetricCell(label: 'Seq Drops', value: '$gapCount'),
-                  ),
-                ],
-              ),
-            ],
+                );
+              },
+            ),
           ),
-        ),
-      ),
-    );
+        )
+        .animate()
+        .fadeIn(delay: 350.ms, duration: 500.ms)
+        .slideX(
+          begin: 0.1,
+          end: 0,
+          delay: 350.ms,
+          duration: 400.ms,
+          curve: Curves.easeOutCubic,
+        );
   }
 }
 
@@ -162,10 +199,7 @@ class _StatusRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: color, fontSize: 12),
-            ),
+            child: Text(label, style: TextStyle(color: color, fontSize: 12)),
           ),
           Text(
             status,
@@ -178,10 +212,7 @@ class _StatusRow extends StatelessWidget {
 }
 
 class _MetricCell extends StatelessWidget {
-  const _MetricCell({
-    required this.label,
-    required this.value,
-  });
+  const _MetricCell({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -222,8 +253,8 @@ class _QualityBadge extends StatelessWidget {
     final color = score > 80
         ? AppTheme.safe
         : score >= 50
-            ? AppTheme.warning
-            : AppTheme.alert;
+        ? AppTheme.warning
+        : AppTheme.alert;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(

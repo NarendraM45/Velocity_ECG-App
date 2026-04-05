@@ -5,11 +5,13 @@ import '../../../shared/theme/app_theme.dart';
 class EcgPainter extends CustomPainter {
   final List<double> data;
   final int currentIndex;
-  final int sweepWidth; 
+  final int sweepWidth;
   final Color? colorOverride;
   final Color? gridColorOverride;
   final Map<int, String>? annotations;
   final bool enableGlow;
+  final double gridOpacity;
+  final double pulseIntensity;
 
   EcgPainter({
     required this.data,
@@ -19,6 +21,8 @@ class EcgPainter extends CustomPainter {
     this.gridColorOverride,
     this.annotations,
     this.enableGlow = true,
+    this.gridOpacity = 1.0,
+    this.pulseIntensity = 1.0,
   });
 
   @override
@@ -27,15 +31,15 @@ class EcgPainter extends CustomPainter {
 
     _drawGrid(canvas, size);
 
+    final traceColor = colorOverride ?? const Color(0xFF00FF88);
     final paint = Paint()
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
 
-    // Glow effect under the trace
     final glowPaint = Paint()
-      ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.08)
+      ..color = traceColor.withValues(alpha: 0.08)
       ..strokeWidth = 8.0
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
@@ -44,7 +48,7 @@ class EcgPainter extends CustomPainter {
 
     final path = Path();
     final double dx = size.width / data.length;
-    
+
     double mapY(double value) {
       const minVal = 1000.0;
       const maxVal = 3000.0;
@@ -55,13 +59,11 @@ class EcgPainter extends CustomPainter {
     bool first = true;
     for (int i = 0; i < data.length; i++) {
       if (i > currentIndex - sweepWidth && i <= currentIndex) {
-         first = true;
-         continue;
+        first = true;
+        continue;
       }
-
       final x = i * dx;
       final y = mapY(data[i]);
-
       if (first) {
         path.moveTo(x, y);
         first = false;
@@ -70,12 +72,10 @@ class EcgPainter extends CustomPainter {
       }
     }
 
-    // Draw glow first, then the crisp line on top
     if (enableGlow) {
       canvas.drawPath(path, glowPaint);
     }
 
-    // Gradient along the trace using a shader, or a solid color if overridden
     if (colorOverride != null) {
       paint.color = colorOverride!;
     } else {
@@ -85,59 +85,67 @@ class EcgPainter extends CustomPainter {
     }
     canvas.drawPath(path, paint);
 
-    // Leading dot with bloom
-    if (currentIndex >= 0 && currentIndex < data.length && data[currentIndex] != 2048.0) {
+    // Leading dot with pulsing bloom
+    if (currentIndex >= 0 &&
+        currentIndex < data.length &&
+        data[currentIndex] != 2048.0) {
       final headX = currentIndex * dx;
       final headY = mapY(data[currentIndex]);
+      final pulse = pulseIntensity.clamp(0.5, 1.5);
 
-      // Outer glow
       if (enableGlow) {
+        // Pulsing outer glow
         canvas.drawCircle(
           Offset(headX, headY),
-          8.0,
+          10.0 * pulse,
           Paint()
-            ..color = (colorOverride ?? const Color(0xFF00FF88)).withValues(alpha: 0.2)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8.0),
+            ..color = traceColor.withValues(alpha: 0.25 * pulse)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10.0),
+        );
+        canvas.drawCircle(
+          Offset(headX, headY),
+          6.0 * pulse,
+          Paint()
+            ..color = traceColor.withValues(alpha: 0.15 * pulse)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6.0),
         );
       }
 
-      // Inner bright dot
       canvas.drawCircle(
         Offset(headX, headY),
-        3.5,
+        4.0,
         Paint()
           ..color = Colors.white
-          ..maskFilter = enableGlow ? const MaskFilter.blur(BlurStyle.normal, 1.5) : null,
+          ..maskFilter = enableGlow
+              ? const MaskFilter.blur(BlurStyle.normal, 2.0)
+              : null,
       );
     }
 
     // Draw annotations
     if (annotations != null && annotations!.isNotEmpty) {
       final textPainter = TextPainter(textDirection: TextDirection.ltr);
-      
       annotations!.forEach((index, note) {
-        // If it got swept over (overwritten), don't draw it ideally, but here we just draw it if it's in the map
         final annX = index * dx;
         final annY = mapY(data[index]);
-
-        // Draw an anchor triangle/caret
         final path = Path()
           ..moveTo(annX, annY - 10)
           ..lineTo(annX - 6, annY - 20)
           ..lineTo(annX + 6, annY - 20)
           ..close();
-        
         canvas.drawPath(path, Paint()..color = AppTheme.warning);
-
-        // Draw note text above it
         textPainter.text = TextSpan(
           text: note,
-          style: const TextStyle(color: AppTheme.warning, fontSize: 10, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: AppTheme.warning,
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+          ),
         );
         textPainter.layout();
         textPainter.paint(
-          canvas, 
-          Offset(annX - (textPainter.width / 2), annY - 35)
+          canvas,
+          Offset(annX - (textPainter.width / 2), annY - 35),
         );
       });
     }
@@ -145,23 +153,26 @@ class EcgPainter extends CustomPainter {
 
   void _drawGrid(Canvas canvas, Size size) {
     final minorPaint = Paint()
-      ..color = gridColorOverride != null 
-          ? gridColorOverride!.withValues(alpha: 0.5)
-          : AppTheme.gridLineMinor
+      ..color = (gridColorOverride ?? AppTheme.gridLineMinor).withValues(
+        alpha: gridOpacity * 0.5,
+      )
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.5;
 
     final majorPaint = Paint()
-      ..color = gridColorOverride ?? AppTheme.gridLineMajor
+      ..color = (gridColorOverride ?? AppTheme.gridLineMajor).withValues(
+        alpha: gridOpacity * 0.9,
+      )
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
     final double step = size.height / 10;
-    
+
     for (int i = 0; i <= 10; i++) {
       final y = i * step;
       canvas.drawLine(
-        Offset(0, y), Offset(size.width, y),
+        Offset(0, y),
+        Offset(size.width, y),
         i % 5 == 0 ? majorPaint : minorPaint,
       );
     }
@@ -177,6 +188,8 @@ class EcgPainter extends CustomPainter {
         oldDelegate.colorOverride != colorOverride ||
         oldDelegate.gridColorOverride != gridColorOverride ||
         oldDelegate.enableGlow != enableGlow ||
-        oldDelegate.annotations != annotations;
+        oldDelegate.annotations != annotations ||
+        oldDelegate.gridOpacity != gridOpacity ||
+        oldDelegate.pulseIntensity != pulseIntensity;
   }
 }

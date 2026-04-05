@@ -11,7 +11,9 @@ import '../../models/security_audit_log.dart';
 import '../../models/user_baseline.dart';
 
 // 1. The root database instance provider. Initialized synchronously in main.dart
-final isarProvider = Provider<Isar>((ref) => throw UnimplementedError("isar initialized in main.dart"));
+final isarProvider = Provider<Isar>(
+  (ref) => throw UnimplementedError("isar initialized in main.dart"),
+);
 
 // 2. The service wrapper for clean architecture
 class StorageService {
@@ -22,6 +24,12 @@ class StorageService {
   Future<void> saveSession(EcgSession session) async {
     await isar.writeTxn(() async {
       await isar.ecgSessions.put(session);
+    });
+  }
+
+  Future<void> deleteSession(Id id) async {
+    await isar.writeTxn(() async {
+      await isar.ecgSessions.delete(id);
     });
   }
 
@@ -59,12 +67,14 @@ class StorageService {
     SecuritySeverity? severity,
     String? eventType,
   }) async {
-    final logs = await isar.securityAuditLogs.where().sortByTimestampDesc().findAll();
+    final logs = await isar.securityAuditLogs
+        .where()
+        .sortByTimestampDesc()
+        .findAll();
     return logs.where((log) {
       final severityMatches = severity == null || log.severity == severity;
-      final eventMatches = eventType == null ||
-          eventType.isEmpty ||
-          log.eventType == eventType;
+      final eventMatches =
+          eventType == null || eventType.isEmpty || log.eventType == eventType;
       return severityMatches && eventMatches;
     }).toList();
   }
@@ -148,7 +158,10 @@ class StorageService {
     String? sessionId,
     int limit = 50,
   }) async {
-    final frames = await isar.offlineBufferFrames.where().sortByTimestampMs().findAll();
+    final frames = await isar.offlineBufferFrames
+        .where()
+        .sortByTimestampMs()
+        .findAll();
     return frames
         .where(
           (frame) =>
@@ -172,7 +185,9 @@ class StorageService {
       for (final frame in frames.whereType<OfflineBufferFrame>()) {
         frame.synced = true;
       }
-      await isar.offlineBufferFrames.putAll(frames.whereType<OfflineBufferFrame>().toList());
+      await isar.offlineBufferFrames.putAll(
+        frames.whereType<OfflineBufferFrame>().toList(),
+      );
     });
   }
 
@@ -196,28 +211,29 @@ final storageServiceProvider = Provider<StorageService>((ref) {
   return StorageService(isar);
 });
 
-// 4. FutureProviders specifically for UI consumption
-final sessionsListProvider = FutureProvider.autoDispose<List<EcgSession>>((ref) {
+// 4. FutureProviders for UI consumption (NOT autoDispose to prevent
+// _dependents.isEmpty crash when invalidate() races with navigation)
+final sessionsListProvider = FutureProvider<List<EcgSession>>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getAllSessions();
 });
 
-final anomalyClipsListProvider = FutureProvider.autoDispose<List<AnomalyClip>>((ref) {
+final anomalyClipsListProvider = FutureProvider<List<AnomalyClip>>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getAllAnomalyClips();
 });
 
-final securityAuditLogsProvider = FutureProvider.autoDispose<List<SecurityAuditLog>>((ref) {
+final securityAuditLogsProvider = FutureProvider<List<SecurityAuditLog>>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getSecurityAuditLogs();
 });
 
-final userBaselineProvider = FutureProvider.autoDispose<UserBaseline?>((ref) {
+final userBaselineProvider = FutureProvider<UserBaseline?>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getUserBaseline();
 });
 
-final consentRecordProvider = FutureProvider.autoDispose<ConsentRecord?>((ref) {
+final consentRecordProvider = FutureProvider<ConsentRecord?>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getConsentRecord();
 });

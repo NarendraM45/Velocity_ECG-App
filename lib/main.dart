@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +26,6 @@ import 'widgets/connectivity_status_bar.dart';
 import 'widgets/hud_toast.dart';
 
 // Auth screens
-import 'features/auth/biometric_gate_screen.dart';
 import 'features/auth/consent_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/auth/otp_screen.dart';
@@ -72,11 +70,13 @@ void main() async {
   ]);
 
   // Transparent status bar for immersive feel
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.black,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.black,
+    ),
+  );
 
   // Initialize Firebase
   await Firebase.initializeApp();
@@ -92,29 +92,28 @@ void main() async {
   await flutterLocalNotificationsPlugin.initialize(initializationSettings);
 
   final dir = await getApplicationDocumentsDirectory();
-  final isar = await Isar.open(
-    [
-      EcgSessionSchema,
-      UserSchema,
-      AlertThresholdModelSchema,
-      AnomalyClipSchema,
-      BreathingSessionSchema,
-      EcgAnnotationSchema,
-      EmergencyContactSchema,
-      SecurityAuditLogSchema,
-      ConnectionQualityLogSchema,
-      OfflineBufferFrameSchema,
-      UserBaselineSchema,
-      ConsentRecordSchema,
-      DeviceBindingSchema,
-    ],
-    directory: dir.path,
-  );
+  final isar = await Isar.open([
+    EcgSessionSchema,
+    UserSchema,
+    AlertThresholdModelSchema,
+    AnomalyClipSchema,
+    BreathingSessionSchema,
+    EcgAnnotationSchema,
+    EmergencyContactSchema,
+    SecurityAuditLogSchema,
+    ConnectionQualityLogSchema,
+    OfflineBufferFrameSchema,
+    UserBaselineSchema,
+    ConsentRecordSchema,
+    DeviceBindingSchema,
+  ], directory: dir.path);
 
-  runApp(ProviderScope(
-    overrides: [isarProvider.overrideWithValue(isar)],
-    child: const EcgSuasApp(),
-  ));
+  runApp(
+    ProviderScope(
+      overrides: [isarProvider.overrideWithValue(isar)],
+      child: const EcgSuasApp(),
+    ),
+  );
 }
 
 // ── Custom page transition for silky navigation ──────────────────────────────
@@ -128,11 +127,17 @@ CustomTransitionPage<void> _buildFadeSlideTransition({
     transitionDuration: const Duration(milliseconds: 400),
     reverseTransitionDuration: const Duration(milliseconds: 300),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(curved),
           child: child,
         ),
       );
@@ -145,22 +150,24 @@ class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
   RouterNotifier(this._ref) {
     _ref.listen<AuthState>(authProvider, (_, __) => notifyListeners());
-    _ref.listen<bool>(consentGivenPreferenceProvider, (_, __) => notifyListeners());
-    _ref.listen<DateTime?>(
-      biometricAuthTimestampProvider,
+    _ref.listen<bool>(
+      consentGivenPreferenceProvider,
       (_, __) => notifyListeners(),
     );
   }
 }
 
 // ── Router Provider ──────────────────────────────────────────────────────────
-final _rootNavigatorKey = GlobalKey<NavigatorState>();
+final _rootNavigatorKeyProvider = Provider<GlobalKey<NavigatorState>>((ref) {
+  return GlobalKey<NavigatorState>();
+});
 
 final routerProvider = Provider<GoRouter>((ref) {
+  final rootNavigatorKey = ref.watch(_rootNavigatorKeyProvider);
   final notifier = RouterNotifier(ref);
 
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: notifier,
     redirect: (context, state) async {
@@ -170,18 +177,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final prefs = await SharedPreferences.getInstance();
       final consentGiven = prefs.getBool('consent_given') ?? false;
       final onboardingComplete = prefs.getBool('onboarding_complete') ?? false;
-      
-      // Default to false. Only require biometric if specifically enabled and we are on iOS/Android.
-      final isMobile = Platform.isAndroid || Platform.isIOS;
-      final biometricLockEnabled = isMobile && (prefs.getBool('biometric_lock_enabled') ?? false);
-      
-      final biometricTimestamp = ref.read(biometricAuthTimestampProvider);
 
       final loc = state.uri.toString();
       final inSplash = loc == '/splash';
       final inConsent = loc == '/consent';
       final inOnboarding = loc == '/onboarding';
-      final inBiometricGate = loc.startsWith('/biometric-gate');
       final inLogin = loc == '/login';
       final inOtp = loc.startsWith('/otp');
       final inRegister = loc.startsWith('/register');
@@ -203,32 +203,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       if (inSplash && !isUnknown) {
-        if (isAuth) {
-          return biometricLockEnabled && biometricTimestamp == null
-              ? '/biometric-gate?from=/monitor'
-              : '/monitor';
-        }
-        return '/login';
+        return isAuth ? '/monitor' : '/login';
       }
 
       if (!isAuth && !inAuthFlow) return '/login';
-      if (isAuth && inAuthFlow) {
-        return biometricLockEnabled && biometricTimestamp == null
-            ? '/biometric-gate?from=/monitor'
-            : '/monitor';
-      }
-
-      if (isAuth &&
-          biometricLockEnabled &&
-          biometricTimestamp == null &&
-          !inBiometricGate) {
-        return '/biometric-gate?from=$loc';
-      }
-
-      if (inBiometricGate && (!biometricLockEnabled || biometricTimestamp != null)) {
-        final from = state.uri.queryParameters['from'];
-        return from?.isNotEmpty == true ? from : '/monitor';
-      }
+      if (isAuth && inAuthFlow) return '/monitor';
 
       return null;
     },
@@ -275,16 +254,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: RegisterScreen(phone: state.extra as String),
         ),
       ),
-      GoRoute(
-        path: '/biometric-gate',
-        pageBuilder: (_, state) => _buildFadeSlideTransition(
-          key: state.pageKey,
-          child: const BiometricGateScreen(),
-        ),
-      ),
       // Main app shell with animated transitions
       ShellRoute(
-        builder: (context, state, child) => _ScaffoldWithBottomNavBar(child: child),
+        builder: (context, state, child) =>
+            _ScaffoldWithBottomNavBar(child: child),
         routes: [
           GoRoute(
             path: '/monitor',
@@ -402,7 +375,7 @@ class _EcgSuasAppState extends ConsumerState<EcgSuasApp> {
     ref.watch(caregiverServiceProvider);
     unawaited(ref.read(baselineCalibrationServiceProvider).calibrateIfReady());
 
-    _lifecycleObserver ??= AppLifecycleObserver(ref: ref, router: router);
+    _lifecycleObserver ??= AppLifecycleObserver(ref: ref);
     if (!_observerRegistered) {
       WidgetsBinding.instance.addObserver(_lifecycleObserver!);
       _observerRegistered = true;
@@ -431,13 +404,9 @@ class _SplashScreenState extends State<_SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // After splash, router redirect takes over based on auth state
     Future.delayed(const Duration(milliseconds: 2800), () {
       if (mounted) {
-        // Just trigger a rebuild on the outermost router scope; 
-        // GoRouter redirect logic handles /login vs /monitor.
-        // We use context.go to ensure redirect triggers if we are stuck on /splash
-        context.go('/monitor'); 
+        GoRouter.of(context).refresh();
       }
     });
   }
@@ -450,11 +419,7 @@ class _SplashScreenState extends State<_SplashScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF080C18),
-              Color(0xFF0A1628),
-              Color(0xFF061230),
-            ],
+            colors: [Color(0xFF080C18), Color(0xFF0A1628), Color(0xFF061230)],
           ),
         ),
         child: Center(
@@ -462,32 +427,37 @@ class _SplashScreenState extends State<_SplashScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Hero(
-                tag: 'app_logo',
-                child: Container(
-                  width: 120, height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [AppTheme.primary, AppTheme.secondary],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                    tag: 'app_logo',
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [AppTheme.primary, AppTheme.secondary],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppTheme.primary.withValues(alpha: 0.5),
+                            blurRadius: 40,
+                            spreadRadius: 8,
+                          ),
+                          BoxShadow(
+                            color: AppTheme.secondary.withValues(alpha: 0.3),
+                            blurRadius: 60,
+                            spreadRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.monitor_heart_rounded,
+                        color: Colors.white,
+                        size: 60,
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primary.withValues(alpha: 0.5),
-                        blurRadius: 40,
-                        spreadRadius: 8,
-                      ),
-                      BoxShadow(
-                        color: AppTheme.secondary.withValues(alpha: 0.3),
-                        blurRadius: 60,
-                        spreadRadius: 12,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.monitor_heart_rounded, color: Colors.white, size: 60),
-                ),
-              )
+                  )
                   .animate()
                   .scale(
                     begin: const Offset(0.5, 0.5),
@@ -507,13 +477,16 @@ class _SplashScreenState extends State<_SplashScreen> {
               const SizedBox(height: 40),
 
               Text(
-                'ECG-SUAS',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 6,
-                  color: AppTheme.primary,
-                ),
-              ).animate().fadeIn(delay: 300.ms, duration: 600.ms).slideY(begin: 0.4),
+                    'ECG-SUAS',
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 6,
+                      color: AppTheme.primary,
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: 300.ms, duration: 600.ms)
+                  .slideY(begin: 0.4),
 
               const SizedBox(height: 8),
 
@@ -528,20 +501,25 @@ class _SplashScreenState extends State<_SplashScreen> {
               const SizedBox(height: 48),
 
               SizedBox(
-                width: 200,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    minHeight: 3,
-                    color: AppTheme.primary,
-                    backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+                    width: 200,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        minHeight: 3,
+                        color: AppTheme.primary,
+                        backgroundColor: AppTheme.primary.withValues(
+                          alpha: 0.1,
+                        ),
+                      ),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: 700.ms, duration: 400.ms)
+                  .shimmer(
+                    delay: 800.ms,
+                    duration: 1500.ms,
+                    color: AppTheme.primary.withValues(alpha: 0.3),
                   ),
-                ),
-              ).animate().fadeIn(delay: 700.ms, duration: 400.ms).shimmer(
-                delay: 800.ms,
-                duration: 1500.ms,
-                color: AppTheme.primary.withValues(alpha: 0.3),
-              ),
 
               const SizedBox(height: 16),
 
@@ -567,27 +545,28 @@ class _ScaffoldWithBottomNavBar extends ConsumerStatefulWidget {
   final Widget child;
 
   @override
-  ConsumerState<_ScaffoldWithBottomNavBar> createState() => _ScaffoldWithBottomNavBarState();
+  ConsumerState<_ScaffoldWithBottomNavBar> createState() =>
+      _ScaffoldWithBottomNavBarState();
 }
 
-class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNavBar> {
+class _ScaffoldWithBottomNavBarState
+    extends ConsumerState<_ScaffoldWithBottomNavBar> {
   OverlayEntry? _sosEntry;
   OverlayEntry? _attestationEntry;
 
   @override
   void initState() {
     super.initState();
-    ref.listenManual<EmergencySosEvent?>(
-      emergencySosControllerProvider,
-      (previous, next) {
-        if (next == null) {
-          _removeSosOverlay();
-        } else {
-          _showSosOverlay(next);
-        }
-      },
-      fireImmediately: true,
-    );
+    ref.listenManual<EmergencySosEvent?>(emergencySosControllerProvider, (
+      previous,
+      next,
+    ) {
+      if (next == null) {
+        _removeSosOverlay();
+      } else {
+        _showSosOverlay(next);
+      }
+    }, fireImmediately: true);
     ref.listenManual<AsyncValue<ReplayAttackDetectedEvent>>(
       replayAttackEventsProvider,
       (_, next) {
@@ -601,17 +580,13 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
       },
       fireImmediately: true,
     );
-    ref.listenManual<String?>(
-      deviceAttestationErrorProvider,
-      (_, next) {
-        if (next == null || next.isEmpty) {
-          _removeAttestationOverlay();
-        } else {
-          _showAttestationOverlay(next);
-        }
-      },
-      fireImmediately: true,
-    );
+    ref.listenManual<String?>(deviceAttestationErrorProvider, (_, next) {
+      if (next == null || next.isEmpty) {
+        _removeAttestationOverlay();
+      } else {
+        _showAttestationOverlay(next);
+      }
+    }, fireImmediately: true);
   }
 
   int _selectedIndex(BuildContext context) {
@@ -662,10 +637,34 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
           currentIndex: currentIndex,
           onTap: (i) => _onTap(i, context),
           items: [
-            _buildNavItem(Icons.monitor_heart_outlined, Icons.monitor_heart, 'Monitor', 0, currentIndex),
-            _buildNavItem(Icons.history_outlined, Icons.history, 'History', 1, currentIndex),
-            _buildNavItem(Icons.analytics_outlined, Icons.analytics, 'Reports', 2, currentIndex),
-            _buildNavItem(Icons.settings_outlined, Icons.settings, 'Settings', 3, currentIndex),
+            _buildNavItem(
+              Icons.monitor_heart_outlined,
+              Icons.monitor_heart,
+              'Monitor',
+              0,
+              currentIndex,
+            ),
+            _buildNavItem(
+              Icons.history_outlined,
+              Icons.history,
+              'History',
+              1,
+              currentIndex,
+            ),
+            _buildNavItem(
+              Icons.analytics_outlined,
+              Icons.analytics,
+              'Reports',
+              2,
+              currentIndex,
+            ),
+            _buildNavItem(
+              Icons.settings_outlined,
+              Icons.settings,
+              'Settings',
+              3,
+              currentIndex,
+            ),
           ],
         ),
       ),
@@ -708,7 +707,11 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.warning_amber_rounded, color: AppTheme.alert, size: 72),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: AppTheme.alert,
+                  size: 72,
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'UNVERIFIED DEVICE',
@@ -728,7 +731,8 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
                 const SizedBox(height: 20),
                 OutlinedButton(
                   onPressed: () {
-                    ref.read(deviceAttestationErrorProvider.notifier).state = null;
+                    ref.read(deviceAttestationErrorProvider.notifier).state =
+                        null;
                   },
                   child: const Text('Dismiss'),
                 ),
@@ -756,7 +760,11 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
   }
 
   BottomNavigationBarItem _buildNavItem(
-    IconData inactive, IconData active, String label, int index, int current,
+    IconData inactive,
+    IconData active,
+    String label,
+    int index,
+    int current,
   ) {
     final isSelected = index == current;
     return BottomNavigationBarItem(
@@ -767,7 +775,15 @@ class _ScaffoldWithBottomNavBarState extends ConsumerState<_ScaffoldWithBottomNa
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(isSelected ? active : inactive),
+            AnimatedScale(
+              scale: isSelected ? 1.15 : 1.0,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutBack,
+              child: Icon(
+                isSelected ? active : inactive,
+                color: isSelected ? AppTheme.primary : AppTheme.textSecondary,
+              ),
+            ),
             if (isSelected)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 300),

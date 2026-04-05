@@ -3,10 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PreferenceBoolNotifier extends StateNotifier<bool> {
-  PreferenceBoolNotifier({
-    required this.key,
-    required this.defaultValue,
-  }) : super(defaultValue) {
+  PreferenceBoolNotifier({required this.key, required this.defaultValue})
+    : super(defaultValue) {
     _load();
   }
 
@@ -30,7 +28,6 @@ final deviceAttestedProvider = StateProvider<bool>((ref) => false);
 final replayGuardActiveProvider = StateProvider<bool>((ref) => true);
 final blockedPacketsProvider = StateProvider<int>((ref) => 0);
 final sessionKeyStartedAtProvider = StateProvider<DateTime?>((ref) => null);
-final biometricAuthTimestampProvider = StateProvider<DateTime?>((ref) => null);
 final currentSessionIdProvider = StateProvider<String?>((ref) => null);
 final offlineBufferActiveProvider = StateProvider<bool>((ref) => false);
 final bufferedFramesCountProvider = StateProvider<int>((ref) => 0);
@@ -38,29 +35,18 @@ final attestationDevelopmentModeProvider = StateProvider<bool>((ref) => true);
 final securityAuditFilterProvider = StateProvider<String?>((ref) => null);
 final backgroundedAtProvider = StateProvider<DateTime?>((ref) => null);
 
-final biometricLockEnabledProvider =
-    StateNotifierProvider<PreferenceBoolNotifier, bool>((ref) {
-  return PreferenceBoolNotifier(
-    key: 'biometric_lock_enabled',
-    defaultValue: false,
-  );
-});
-
 final consentGivenPreferenceProvider =
     StateNotifierProvider<PreferenceBoolNotifier, bool>((ref) {
-  return PreferenceBoolNotifier(
-    key: 'consent_given',
-    defaultValue: false,
-  );
-});
+      return PreferenceBoolNotifier(key: 'consent_given', defaultValue: false);
+    });
 
 final onboardingCompletePreferenceProvider =
     StateNotifierProvider<PreferenceBoolNotifier, bool>((ref) {
-  return PreferenceBoolNotifier(
-    key: 'onboarding_complete',
-    defaultValue: false,
-  );
-});
+      return PreferenceBoolNotifier(
+        key: 'onboarding_complete',
+        defaultValue: false,
+      );
+    });
 
 @immutable
 class ConnectionQualityState {
@@ -95,5 +81,6 @@ class ConnectionQualityState {
   }
 }
 
-final connectionQualityStateProvider =
-    StateProvider<ConnectionQualityState>((ref) => const ConnectionQualityState());
+final connectionQualityStateProvider = StateProvider<ConnectionQualityState>(
+  (ref) => const ConnectionQualityState(),
+);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,10 +12,7 @@ import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 
 class ConsentScreen extends ConsumerStatefulWidget {
-  const ConsentScreen({
-    super.key,
-    this.readOnly = false,
-  });
+  const ConsentScreen({super.key, this.readOnly = false});
 
   final bool readOnly;
 
@@ -40,8 +38,8 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && 
-          _scrollController.hasClients && 
+      if (mounted &&
+          _scrollController.hasClients &&
           _scrollController.position.maxScrollExtent <= 0) {
         setState(() => _scrolledToBottom = true);
       }
@@ -77,7 +75,9 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.readOnly ? 'Consent & Privacy Policy' : 'Informed Consent';
+    final title = widget.readOnly
+        ? 'Consent & Privacy Policy'
+        : 'Informed Consent';
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -90,7 +90,9 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
+                  border: Border.all(
+                    color: AppTheme.primary.withValues(alpha: 0.2),
+                  ),
                 ),
                 child: SingleChildScrollView(
                   controller: _scrollController,
@@ -107,7 +109,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                           'Session timestamps',
                           'No location, no contacts, no camera access',
                         ],
-                      ),
+                      ).animate().fadeIn(delay: 100.ms).slideX(begin: -0.05),
                       const SizedBox(height: 20),
                       _section(
                         title: 'How it is stored',
@@ -116,7 +118,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                           'No raw ECG is uploaded to a remote cloud service.',
                           'MQTT traffic is routed only to your configured local broker.',
                         ],
-                      ),
+                      ).animate().fadeIn(delay: 250.ms).slideX(begin: -0.05),
                       const SizedBox(height: 20),
                       const Text(
                         'Research sharing (optional)',
@@ -125,12 +127,12 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                           fontWeight: FontWeight.bold,
                           fontFamily: 'RobotoMono',
                         ),
-                      ),
+                      ).animate().fadeIn(delay: 400.ms).slideX(begin: -0.05),
                       const SizedBox(height: 8),
                       const Text(
                         'If enabled, anonymised HRV aggregates may be shared to improve future ML models. Raw ECG is never shared.',
                         style: TextStyle(color: AppTheme.textSecondary),
-                      ),
+                      ).animate().fadeIn(delay: 500.ms),
                       if (!widget.readOnly)
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
@@ -138,8 +140,10 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                           onChanged: (value) {
                             setState(() => _researchSharingAgreed = value);
                           },
-                          title: const Text('Allow anonymised research sharing'),
-                        ),
+                          title: const Text(
+                            'Allow anonymised research sharing',
+                          ),
+                        ).animate().fadeIn(delay: 600.ms).slideX(begin: -0.05),
                     ],
                   ),
                 ),
@@ -180,10 +184,7 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     );
   }
 
-  Widget _section({
-    required String title,
-    required List<String> bullets,
-  }) {
+  Widget _section({required String title, required List<String> bullets}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

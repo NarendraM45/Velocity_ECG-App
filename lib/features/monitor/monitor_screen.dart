@@ -16,6 +16,10 @@ class MonitorScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final offlineBuffering = ref.watch(offlineBufferActiveProvider);
     final bufferedCount = ref.watch(bufferedFramesCountProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final statusColor = offlineBuffering ? AppTheme.warning : AppTheme.safe;
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -24,7 +28,8 @@ class MonitorScreen extends ConsumerWidget {
             Hero(
               tag: 'app_logo',
               child: Container(
-                width: 32, height: 32,
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: const LinearGradient(
@@ -37,7 +42,11 @@ class MonitorScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                child: const Icon(Icons.monitor_heart_rounded, color: Colors.white, size: 18),
+                child: const Icon(
+                  Icons.monitor_heart_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -56,47 +65,62 @@ class MonitorScreen extends ConsumerWidget {
                   transitionDuration: const Duration(milliseconds: 600),
                   reverseTransitionDuration: const Duration(milliseconds: 400),
                   transitionsBuilder: (_, anim, __, child) {
-                    final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+                    final curved = CurvedAnimation(
+                      parent: anim,
+                      curve: Curves.easeOutCubic,
+                    );
                     return FadeTransition(opacity: curved, child: child);
                   },
                 ),
               );
             },
           ),
-          // Live pulse indicator
+          // Animated status pill with smooth color tween
           Container(
             margin: const EdgeInsets.only(right: 16),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8, height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: offlineBuffering ? AppTheme.warning : AppTheme.safe,
-                    boxShadow: [
-                      BoxShadow(
-                        color: (offlineBuffering ? AppTheme.warning : AppTheme.safe)
-                            .withValues(alpha: 0.6),
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      ),
-                    ],
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeInOut,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                        duration: const Duration(milliseconds: 500),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: statusColor,
+                          boxShadow: [
+                            BoxShadow(
+                              color: statusColor.withValues(alpha: 0.6),
+                              blurRadius: 6,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                      )
+                      .animate(onPlay: (c) => c.repeat(reverse: true))
+                      .scaleXY(begin: 1.0, end: 1.4, duration: 800.ms),
+                  const SizedBox(width: 6),
+                  AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 400),
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.5,
+                    ),
+                    child: Text(offlineBuffering ? 'BUFFERING' : 'LIVE'),
                   ),
-                )
-                    .animate(onPlay: (c) => c.repeat(reverse: true))
-                    .scaleXY(begin: 1.0, end: 1.4, duration: 800.ms),
-                const SizedBox(width: 6),
-                Text(
-                  offlineBuffering ? 'BUFFERING' : 'LIVE',
-                  style: TextStyle(
-                    color: offlineBuffering ? AppTheme.warning : AppTheme.safe,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -108,61 +132,55 @@ class MonitorScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 children: [
-                  if (offlineBuffering)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.warning.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppTheme.warning.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Text(
-                        'Recording offline - $bufferedCount frames buffered',
-                        style: const TextStyle(color: AppTheme.warning),
-                      ),
-                    ),
-                  // ECG waveform — main visual, enters with a fade + slight scale
-                  Expanded(
-                    flex: 2,
-                    child: const LiveEcgCard()
-                        .animate()
-                        .fadeIn(duration: 500.ms)
-                        .scaleXY(begin: 0.98, end: 1.0, duration: 500.ms, curve: Curves.easeOutCubic),
+                  // Animated offline buffering banner
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
+                    child: offlineBuffering
+                        ? Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.warning.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppTheme.warning.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Text(
+                              'Recording offline - $bufferedCount frames buffered',
+                              style: const TextStyle(color: AppTheme.warning),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
+                  // ECG waveform — main visual
+                  const Expanded(flex: 2, child: LiveEcgCard()),
                   const SizedBox(height: 16),
-                  // BPM + Security cards stagger in from left and right
-                  Expanded(
-                    flex: 1,
+                  // BPM + Security cards — bounded height row
+                  const IntrinsicHeight(
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: const BpmCard()
-                              .animate()
-                              .fadeIn(delay: 200.ms, duration: 500.ms)
-                              .slideX(begin: -0.1, end: 0, delay: 200.ms, duration: 400.ms, curve: Curves.easeOutCubic),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: const SecurityCard()
-                              .animate()
-                              .fadeIn(delay: 350.ms, duration: 500.ms)
-                              .slideX(begin: 0.1, end: 0, delay: 350.ms, duration: 400.ms, curve: Curves.easeOutCubic),
-                        ),
+                        Expanded(child: BpmCard()),
+                        SizedBox(width: 16),
+                        Expanded(child: SecurityCard()),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
-            const Positioned.fill(
+            // Subtle scanline overlay for clinical aesthetic
+            Positioned.fill(
               child: IgnorePointer(
                 child: Opacity(
-                  opacity: 0.03,
-                  child: _ScanlineOverlay(),
+                  opacity: isDark ? 0.03 : 0.015,
+                  child: const _ScanlineOverlay(),
                 ),
               ),
             ),
@@ -178,10 +196,7 @@ class _ScanlineOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _ScanlinePainter(),
-      size: Size.infinite,
-    );
+    return CustomPaint(painter: _ScanlinePainter(), size: Size.infinite);
   }
 }
 

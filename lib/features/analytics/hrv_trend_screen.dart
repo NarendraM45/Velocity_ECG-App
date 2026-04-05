@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/storage_service.dart';
@@ -22,7 +23,9 @@ class _HrvTrendScreenState extends ConsumerState<HrvTrendScreen> {
   @override
   Widget build(BuildContext context) {
     final dataAsync = FutureBuilder<HrvTrendData>(
-      future: ref.read(hrvAnalyticsServiceProvider).loadTrendData(_selectedWindow),
+      future: ref
+          .read(hrvAnalyticsServiceProvider)
+          .loadTrendData(_selectedWindow),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(
@@ -67,16 +70,28 @@ class _HrvTrendScreenState extends ConsumerState<HrvTrendScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            SegmentedButton<Duration>(
-              segments: const [
-                ButtonSegment(value: Duration(days: 7), label: Text('7 days')),
-                ButtonSegment(value: Duration(days: 30), label: Text('30 days')),
-                ButtonSegment(value: Duration(days: 90), label: Text('90 days')),
-              ],
-              selected: {_selectedWindow},
-              onSelectionChanged: (selection) {
-                setState(() => _selectedWindow = selection.first);
-              },
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<Duration>(
+                segments: const [
+                  ButtonSegment(
+                    value: Duration(days: 7),
+                    label: Text('7 days'),
+                  ),
+                  ButtonSegment(
+                    value: Duration(days: 30),
+                    label: Text('30 days'),
+                  ),
+                  ButtonSegment(
+                    value: Duration(days: 90),
+                    label: Text('90 days'),
+                  ),
+                ],
+                selected: {_selectedWindow},
+                onSelectionChanged: (selection) {
+                  setState(() => _selectedWindow = selection.first);
+                },
+              ),
             ),
             const SizedBox(height: 16),
             Row(
@@ -85,7 +100,8 @@ class _HrvTrendScreenState extends ConsumerState<HrvTrendScreen> {
                 const Spacer(),
                 Switch(
                   value: _showQualityOverlay,
-                  onChanged: (value) => setState(() => _showQualityOverlay = value),
+                  onChanged: (value) =>
+                      setState(() => _showQualityOverlay = value),
                 ),
               ],
             ),
@@ -100,20 +116,26 @@ class _HrvTrendScreenState extends ConsumerState<HrvTrendScreen> {
   Widget _buildCharts(HrvTrendData data, dynamic baseline) {
     final avgSdnn = data.sessions.isEmpty
         ? 0.0
-        : data.sessions.map((session) => session.avgSdnn).reduce((a, b) => a + b) /
-            data.sessions.length;
+        : data.sessions
+                  .map((session) => session.avgSdnn)
+                  .reduce((a, b) => a + b) /
+              data.sessions.length;
     final avgRmssd = data.sessions.isEmpty
         ? 0.0
-        : data.sessions.map((session) => session.avgRmssd).reduce((a, b) => a + b) /
-            data.sessions.length;
+        : data.sessions
+                  .map((session) => session.avgRmssd)
+                  .reduce((a, b) => a + b) /
+              data.sessions.length;
     final best = data.sessions.isEmpty
         ? 'N/A'
         : data.sessions
-            .reduce((left, right) => left.avgSdnn > right.avgSdnn ? left : right)
-            .startTime
-            .toLocal()
-            .toString()
-            .substring(0, 10);
+              .reduce(
+                (left, right) => left.avgSdnn > right.avgSdnn ? left : right,
+              )
+              .startTime
+              .toLocal()
+              .toString()
+              .substring(0, 10);
 
     return Column(
       children: [
@@ -127,27 +149,35 @@ class _HrvTrendScreenState extends ConsumerState<HrvTrendScreen> {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: _LineCard(
-            title: 'SDNN',
-            color: AppTheme.primary,
-            spots: data.sdnnSpots,
-            baselineValue: baseline?.sdnnBaseline as double?,
-            qualityOverlay: _showQualityOverlay
-                ? ref.watch(connectionQualityStateProvider).qualityScore
-                : null,
-          ),
+          child:
+              _LineCard(
+                    title: 'SDNN',
+                    color: AppTheme.primary,
+                    spots: data.sdnnSpots,
+                    baselineValue: baseline?.sdnnBaseline as double?,
+                    qualityOverlay: _showQualityOverlay
+                        ? ref.watch(connectionQualityStateProvider).qualityScore
+                        : null,
+                  )
+                  .animate()
+                  .fadeIn(delay: 100.ms, duration: 500.ms)
+                  .slideY(begin: 0.1, curve: Curves.easeOutCubic),
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: _LineCard(
-            title: 'RMSSD',
-            color: AppTheme.alert,
-            spots: data.rmssdSpots,
-            baselineValue: baseline?.rmssdBaseline as double?,
-            qualityOverlay: _showQualityOverlay
-                ? ref.watch(connectionQualityStateProvider).qualityScore
-                : null,
-          ),
+          child:
+              _LineCard(
+                    title: 'RMSSD',
+                    color: AppTheme.alert,
+                    spots: data.rmssdSpots,
+                    baselineValue: baseline?.rmssdBaseline as double?,
+                    qualityOverlay: _showQualityOverlay
+                        ? ref.watch(connectionQualityStateProvider).qualityScore
+                        : null,
+                  )
+                  .animate()
+                  .fadeIn(delay: 250.ms, duration: 500.ms)
+                  .slideY(begin: 0.1, curve: Curves.easeOutCubic),
         ),
       ],
     );

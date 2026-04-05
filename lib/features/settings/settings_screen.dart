@@ -13,7 +13,6 @@ import '../alerts/emergency_sos_controller.dart';
 import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../widgets/hud_toast.dart';
-import '../auth/biometric_service.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -26,7 +25,6 @@ class SettingsScreen extends ConsumerWidget {
     final mqttState = ref.watch(mqttServiceProvider);
     final authState = ref.watch(authProvider);
     final debugSos = ref.watch(sosDebugSimulationProvider);
-    final biometricLock = ref.watch(biometricLockEnabledProvider);
     final bufferedFrames = ref.watch(bufferedFramesCountProvider);
 
     final isDark = themeMode == ThemeMode.dark;
@@ -46,7 +44,8 @@ class SettingsScreen extends ConsumerWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 56, height: 56,
+                    width: 56,
+                    height: 56,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
@@ -56,7 +55,11 @@ class SettingsScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    child: const Icon(Icons.person, color: AppTheme.primary, size: 28),
+                    child: const Icon(
+                      Icons.person,
+                      color: AppTheme.primary,
+                      size: 28,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -64,13 +67,21 @@ class SettingsScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          user?.name.isNotEmpty == true ? user!.name : 'Guest User',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          user?.name.isNotEmpty == true
+                              ? user!.name
+                              : 'Guest User',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           user?.phone ?? 'Not logged in',
-                          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
@@ -83,7 +94,9 @@ class SettingsScreen extends ConsumerWidget {
                         context: context,
                         builder: (ctx) => AlertDialog(
                           title: const Text('Logout?'),
-                          content: const Text('Are you sure you want to log out? Local data will be preserved.'),
+                          content: const Text(
+                            'Are you sure you want to log out? Local data will be preserved.',
+                          ),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(ctx),
@@ -94,7 +107,10 @@ class SettingsScreen extends ConsumerWidget {
                                 ref.read(authProvider.notifier).logout();
                                 Navigator.pop(ctx);
                               },
-                              child: const Text('Logout', style: TextStyle(color: AppTheme.alert)),
+                              child: const Text(
+                                'Logout',
+                                style: TextStyle(color: AppTheme.alert),
+                              ),
                             ),
                           ],
                         ),
@@ -115,11 +131,16 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 _AnimatedToggleTile(
                   icon: isDark ? Icons.dark_mode : Icons.light_mode,
-                  iconColor: isDark ? AppTheme.primary : const Color(0xFFFFB800),
+                  iconColor: isDark
+                      ? AppTheme.primary
+                      : const Color(0xFFFFB800),
                   title: 'Dark Mode',
-                  subtitle: isDark ? 'Scientific dark display' : 'Clinical light display',
+                  subtitle: isDark
+                      ? 'Scientific dark display'
+                      : 'Clinical light display',
                   value: isDark,
-                  onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
+                  onChanged: (_) =>
+                      ref.read(themeModeProvider.notifier).toggle(),
                   delay: 150,
                 ),
               ],
@@ -141,7 +162,8 @@ class SettingsScreen extends ConsumerWidget {
                       ? 'Synthetic 25Hz PQRST waveform (no MQTT needed)'
                       : 'Live MQTT stream from ESP32/Linux broker',
                   value: useMock,
-                  onChanged: (_) => ref.read(useMockDataProvider.notifier).toggle(),
+                  onChanged: (_) =>
+                      ref.read(useMockDataProvider.notifier).toggle(),
                   delay: 250,
                 ),
                 const Divider(height: 1, indent: 16),
@@ -154,19 +176,31 @@ class SettingsScreen extends ConsumerWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('MQTT Broker IP',
-                                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12, letterSpacing: 1)),
+                              const Text(
+                                'MQTT Broker IP',
+                                style: TextStyle(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 12,
+                                  letterSpacing: 1,
+                                ),
+                              ),
                               const SizedBox(height: 8),
                               _BrokerIpField(
                                 initialValue: brokerIp,
-                                onScan: () => context.push('/settings/device-discovery'),
+                                onScan: () =>
+                                    context.push('/settings/device-discovery'),
                                 onSave: (ip) async {
-                                  await ref.read(mqttBrokerIpProvider.notifier).update(ip);
+                                  await ref
+                                      .read(mqttBrokerIpProvider.notifier)
+                                      .update(ip);
                                   if (!context.mounted) return;
-                                  ref.read(mqttServiceProvider.notifier).reconnect();
+                                  ref
+                                      .read(mqttServiceProvider.notifier)
+                                      .reconnect();
                                   HudToast.show(
                                     context,
-                                    message: 'Broker IP updated. Reconnecting...',
+                                    message:
+                                        'Broker IP updated. Reconnecting...',
                                     type: HudToastType.info,
                                   );
                                 },
@@ -175,20 +209,26 @@ class SettingsScreen extends ConsumerWidget {
                               Row(
                                 children: [
                                   Container(
-                                    width: 8, height: 8,
+                                    width: 8,
+                                    height: 8,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: mqttState.valueOrNull == MqttConnectionState.connected
+                                      color:
+                                          mqttState.valueOrNull ==
+                                              MqttConnectionState.connected
                                           ? AppTheme.safe
                                           : AppTheme.warning,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    mqttState.valueOrNull?.name.toUpperCase() ?? 'UNKNOWN',
+                                    mqttState.valueOrNull?.name.toUpperCase() ??
+                                        'UNKNOWN',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: mqttState.valueOrNull == MqttConnectionState.connected
+                                      color:
+                                          mqttState.valueOrNull ==
+                                              MqttConnectionState.connected
                                           ? AppTheme.safe
                                           : AppTheme.warning,
                                       fontWeight: FontWeight.bold,
@@ -212,7 +252,10 @@ class SettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.crisis_alert, color: AppTheme.alert),
+                  leading: const Icon(
+                    Icons.crisis_alert,
+                    color: AppTheme.alert,
+                  ),
                   title: const Text('Configure Smart Alerts'),
                   subtitle: const Text('Adjust BPM thresholds & haptics'),
                   trailing: const Icon(Icons.chevron_right, size: 20),
@@ -222,7 +265,10 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const Divider(height: 1, indent: 16),
                 ListTile(
-                  leading: const Icon(Icons.contact_phone, color: AppTheme.primary),
+                  leading: const Icon(
+                    Icons.contact_phone,
+                    color: AppTheme.primary,
+                  ),
                   title: const Text('Emergency Contacts'),
                   subtitle: const Text('SOS SMS recipient list'),
                   trailing: const Icon(Icons.chevron_right, size: 20),
@@ -232,14 +278,22 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const Divider(height: 1, indent: 16),
                 SwitchListTile(
-                  secondary: const Icon(Icons.bug_report, color: AppTheme.warning),
+                  secondary: const Icon(
+                    Icons.bug_report,
+                    color: AppTheme.warning,
+                  ),
                   title: const Text('Debug SOS Simulation'),
-                  subtitle: const Text('Instantly simulate BPM > 180 emergency overlay'),
+                  subtitle: const Text(
+                    'Instantly simulate BPM > 180 emergency overlay',
+                  ),
                   value: debugSos,
                   onChanged: (enabled) {
-                    ref.read(sosDebugSimulationProvider.notifier).state = enabled;
+                    ref.read(sosDebugSimulationProvider.notifier).state =
+                        enabled;
                     if (enabled) {
-                      ref.read(emergencySosControllerProvider.notifier).trigger(
+                      ref
+                          .read(emergencySosControllerProvider.notifier)
+                          .trigger(
                             EmergencySosEvent(
                               deviceId: 'DEBUG_SIM',
                               bpm: 181,
@@ -269,76 +323,23 @@ class SettingsScreen extends ConsumerWidget {
                   const _InfoRow('Transport', 'TLS 1.3 MQTT'),
                   const _InfoRow('Key Storage', 'ESP32 eFuse Hardware Root'),
                   const _InfoRow('Local Storage', 'Isar NoSQL (on-device)'),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    secondary: const Icon(Icons.fingerprint, color: AppTheme.primary),
-                    title: const Text('Biometric Lock'),
-                    subtitle: const Text('Require biometrics on open, resume, and sensitive actions'),
-                    value: biometricLock,
-                    onChanged: (enabled) async {
-                      if (!enabled) {
-                        final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('Disable biometric lock?'),
-                                content: const Text(
-                                  'Disabling biometric lock reduces data security. Are you sure?',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: const Text(
-                                      'Disable',
-                                      style: TextStyle(color: AppTheme.alert),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ) ??
-                            false;
-                        if (!confirmed) return;
-                      } else {
-                        try {
-                          final result = await ref.read(biometricServiceProvider).authenticate(
-                            reason: 'Authenticate to enable App Lock',
-                          );
-                          if (result != BiometricResult.success) {
-                            if (!context.mounted) return;
-                            HudToast.show(
-                              context,
-                              message: 'Authentication failed. Please check your device settings.',
-                              type: HudToastType.error,
-                            );
-                            return;
-                          }
-                        } catch (e) {
-                          if (!context.mounted) return;
-                          HudToast.show(
-                            context,
-                            message: 'Biometric hardware unavailable.',
-                            type: HudToastType.error,
-                          );
-                          return;
-                        }
-                      }
-                      await ref.read(biometricLockEnabledProvider.notifier).setValue(enabled);
-                    },
-                  ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.link_off, color: AppTheme.alert),
-                    label: const Text('Reset Device Binding', style: TextStyle(color: AppTheme.alert)),
+                    label: const Text(
+                      'Reset Device Binding',
+                      style: TextStyle(color: AppTheme.alert),
+                    ),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: AppTheme.alert),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () async {
-                      await ref.read(mqttServiceProvider.notifier).resetBinding();
+                      await ref
+                          .read(mqttServiceProvider.notifier)
+                          .resetBinding();
                       if (!context.mounted) return;
                       HudToast.show(
                         context,
@@ -352,7 +353,9 @@ class SettingsScreen extends ConsumerWidget {
                     icon: const Icon(Icons.tune, color: AppTheme.primary),
                     label: const Text('Recalibrate Baseline'),
                     onPressed: () async {
-                      await ref.read(baselineCalibrationServiceProvider).resetBaseline();
+                      await ref
+                          .read(baselineCalibrationServiceProvider)
+                          .resetBaseline();
                       if (!context.mounted) return;
                       HudToast.show(
                         context,
@@ -364,23 +367,36 @@ class SettingsScreen extends ConsumerWidget {
                   const SizedBox(height: 10),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.admin_panel_settings_outlined, color: AppTheme.primary),
+                    leading: const Icon(
+                      Icons.admin_panel_settings_outlined,
+                      color: AppTheme.primary,
+                    ),
                     title: const Text('Security Audit Log'),
-                    subtitle: const Text('View TLS, replay, attestation, and biometric events'),
+                    subtitle: const Text(
+                      'View TLS, replay, attestation, and biometric events',
+                    ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => context.push('/settings/security-audit'),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.groups_outlined, color: AppTheme.primary),
+                    leading: const Icon(
+                      Icons.groups_outlined,
+                      color: AppTheme.primary,
+                    ),
                     title: const Text('Caregiver Network'),
-                    subtitle: const Text('Pair caregiver devices for alert forwarding'),
+                    subtitle: const Text(
+                      'Pair caregiver devices for alert forwarding',
+                    ),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => context.push('/settings/caregiver-network'),
                   ),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.primary),
+                    leading: const Icon(
+                      Icons.privacy_tip_outlined,
+                      color: AppTheme.primary,
+                    ),
                     title: const Text('View Consent & Privacy Policy'),
                     trailing: const Icon(Icons.chevron_right, size: 20),
                     onTap: () => context.push('/settings/consent'),
@@ -389,13 +405,17 @@ class SettingsScreen extends ConsumerWidget {
                   _InfoRow('Buffered Frames', '$bufferedFrames'),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.delete_forever_outlined, color: AppTheme.alert),
+                    icon: const Icon(
+                      Icons.delete_forever_outlined,
+                      color: AppTheme.alert,
+                    ),
                     label: const Text(
                       'Withdraw Consent',
                       style: TextStyle(color: AppTheme.alert),
                     ),
                     onPressed: () async {
-                      final confirmed = await showDialog<bool>(
+                      final confirmed =
+                          await showDialog<bool>(
                             context: context,
                             builder: (ctx) => AlertDialog(
                               title: const Text('Withdraw consent?'),
@@ -468,17 +488,20 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: AppTheme.primary,
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 2,
-        ),
-      ),
-    ).animate().fadeIn(delay: Duration(milliseconds: delay)).slideX(begin: -0.1);
+          padding: const EdgeInsets.only(bottom: 8, left: 4),
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppTheme.primary,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 2,
+            ),
+          ),
+        )
+        .animate()
+        .fadeIn(delay: Duration(milliseconds: delay))
+        .slideX(begin: -0.1);
   }
 }
 
@@ -504,16 +527,26 @@ class _AnimatedToggleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SwitchListTile(
-      secondary: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
-        child: Icon(icon, key: ValueKey(icon), color: iconColor, size: 28),
-      ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text(subtitle, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
-      value: value,
-      onChanged: onChanged,
-    ).animate().fadeIn(delay: Duration(milliseconds: delay)).slideX(begin: -0.05);
+          secondary: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            transitionBuilder: (child, anim) =>
+                ScaleTransition(scale: anim, child: child),
+            child: Icon(icon, key: ValueKey(icon), color: iconColor, size: 28),
+          ),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+          ),
+          value: value,
+          onChanged: onChanged,
+        )
+        .animate()
+        .fadeIn(delay: Duration(milliseconds: delay))
+        .slideX(begin: -0.05);
   }
 }
 
@@ -529,8 +562,14 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+          Text(
+            label,
+            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+          ),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
         ],
       ),
     );
@@ -561,7 +600,10 @@ class _BrokerIpFieldState extends State<_BrokerIpField> {
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -570,12 +612,17 @@ class _BrokerIpFieldState extends State<_BrokerIpField> {
         Expanded(
           child: TextField(
             controller: _ctrl,
-            keyboardType: TextInputType.number,
+            keyboardType: TextInputType.url,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
             decoration: InputDecoration(
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: AppTheme.primary, width: 2),
@@ -596,9 +643,14 @@ class _BrokerIpFieldState extends State<_BrokerIpField> {
             backgroundColor: AppTheme.primary,
             foregroundColor: Colors.black,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
-          child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.bold)),
+          child: const Text(
+            'SAVE',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     );

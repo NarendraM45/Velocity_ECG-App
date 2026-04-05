@@ -86,7 +86,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
       _errorMsg = null;
     });
 
-    final ok = await ref.read(authProvider.notifier).verifyOtp(widget.phone, otp);
+    final ok = await ref
+        .read(authProvider.notifier)
+        .verifyOtp(widget.phone, otp);
 
     if (!mounted) return;
     setState(() => _loading = false);
@@ -141,7 +143,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
               Hero(
                 tag: 'ecg_logo',
                 child: Container(
-                  width: 72, height: 72,
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const LinearGradient(
@@ -154,7 +157,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                       ),
                     ],
                   ),
-                  child: const Icon(Icons.monitor_heart, color: Colors.white, size: 36),
+                  child: const Icon(
+                    Icons.monitor_heart,
+                    color: Colors.white,
+                    size: 36,
+                  ),
                 ),
               ),
 
@@ -162,7 +169,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
 
               Text(
                 'Enter 6-digit OTP',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
               ).animate().fadeIn(),
 
               const SizedBox(height: 6),
@@ -176,20 +185,35 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
 
               // SMS Auto-fill signature info
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.safe.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppTheme.safe.withValues(alpha: 0.3)),
-                ),
-                child: FutureBuilder<String>(
-                  future: SmsAutoFill().getAppSignature,
-                  builder: (context, snap) => Text(
-                    snap.hasData && snap.data!.isNotEmpty
-                        ? '📱 Auto-read enabled (hash: ${snap.data})'
-                        : '📱 Auto-read active',
-                    style: const TextStyle(color: AppTheme.safe, fontSize: 11),
+                  border: Border.all(
+                    color: AppTheme.safe.withValues(alpha: 0.3),
                   ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.sms, size: 12, color: AppTheme.safe),
+                    const SizedBox(width: 6),
+                    FutureBuilder<String>(
+                      future: SmsAutoFill().getAppSignature,
+                      builder: (context, snap) => Text(
+                        snap.hasData && snap.data!.isNotEmpty
+                            ? 'Auto-read enabled'
+                            : 'Auto-read active',
+                        style: const TextStyle(
+                          color: AppTheme.safe,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ).animate().fadeIn(delay: 200.ms),
 
@@ -200,10 +224,8 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                 controller: _otpController,
                 codeLength: 6,
                 decoration: UnderlineDecoration(
-                  textStyle: Theme.of(context).textTheme.headlineSmall!.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 8,
-                  ),
+                  textStyle: Theme.of(context).textTheme.headlineSmall!
+                      .copyWith(fontWeight: FontWeight.bold, letterSpacing: 8),
                   colorBuilder: const FixedColorBuilder(AppTheme.primary),
                   lineHeight: 2,
                 ),
@@ -220,15 +242,23 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
               if (_errorMsg != null) ...[
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.alert.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.alert.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: AppTheme.alert.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Text(
                     _errorMsg!,
-                    style: const TextStyle(color: AppTheme.alert, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: AppTheme.alert,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ).animate().shake(duration: 400.ms).fadeIn(),
               ],
@@ -239,14 +269,17 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
+                  const Text(
                     "Didn't receive it? ",
-                    style: const TextStyle(color: AppTheme.textSecondary),
+                    style: TextStyle(color: AppTheme.textSecondary),
                   ),
                   _resendCountdown > 0
                       ? Text(
                           'Resend in ${_resendCountdown}s',
-                          style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            color: AppTheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
                         )
                       : GestureDetector(
                           onTap: _resend,
@@ -272,14 +305,26 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primary,
                     foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: _loading
                       ? const SizedBox(
-                          width: 24, height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
                         )
-                      : const Text('VERIFY', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2)),
+                      : const Text(
+                          'VERIFY',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 2,
+                          ),
+                        ),
                 ),
               ),
 
