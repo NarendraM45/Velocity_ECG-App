@@ -1,10 +1,17 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:isar/isar.dart';
 
+import '../../core/models/user.dart';
 import '../../core/providers/auth_provider.dart';
+import '../../core/providers/settings_provider.dart';
+import '../../core/services/storage_service.dart';
 import '../../shared/theme/app_theme.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -17,6 +24,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phoneController = TextEditingController();
   bool _loading = false;
+  bool _googleLoading = false;
 
   @override
   void dispose() {
@@ -51,9 +59,96 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     context.push('/otp', extra: '+91$phone');
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (_googleLoading) return;
+    setState(() => _googleLoading = true);
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Google sign-in was cancelled.')),
+        );
+        return;
+      }
+
+      final googleAuth = await googleUser.authentication;
+      final credential = fb_auth.GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final userCredential = await fb_auth.FirebaseAuth.instance
+          .signInWithCredential(
+        credential,
+      );
+      final fbUser = userCredential.user;
+      if (fbUser == null) {
+        throw fb_auth.FirebaseAuthException(
+          code: 'user-not-found',
+          message: 'Google sign-in failed. Please try again.',
+        );
+      }
+
+      final identifier =
+          fbUser.phoneNumber ??
+          fbUser.email ??
+          'google_${fbUser.uid.substring(0, fbUser.uid.length.clamp(1, 24))}';
+
+      final isar = ref.read(isarProvider);
+      User? localUser;
+      await isar.writeTxn(() async {
+        final query = isar.users.filter().phoneEqualTo(identifier).build();
+        localUser = await query.findFirst();
+
+        localUser ??= User()
+          ..phone = identifier
+          ..name = ''
+          ..gender = ''
+          ..age = 0;
+
+        localUser!.isVerified = true;
+        localUser!.pendingOtp = null;
+        await isar.users.put(localUser!);
+      });
+
+      if (!mounted) return;
+      if (localUser!.name.isEmpty) {
+        context.go('/register', extra: identifier);
+      } else {
+        // Refresh auth provider state so router follows authenticated flow.
+        ref.invalidate(authProvider);
+        context.go('/monitor');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Google sign-in failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _googleLoading = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = ref.watch(isDarkModeProvider);
+    final isThemeDark = Theme.of(context).brightness == Brightness.dark;
+    final contentColor = isThemeDark ? Colors.white : Colors.black;
     return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+            color: Colors.cyan,
+            onPressed: () => ref.read(isDarkModeProvider.notifier).toggle(),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Padding(
@@ -202,6 +297,75 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           fontWeight: FontWeight.bold,
                                           letterSpacing: 2,
                                         ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            const Row(
+                              children: [
+                                Expanded(child: Divider(color: AppTheme.textSecondary)),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: Text(
+                                    'OR',
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1.2,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: Divider(color: AppTheme.textSecondary)),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 52,
+                              child: OutlinedButton(
+                                onPressed: _googleLoading ? null : _signInWithGoogle,
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(
+                                    color: AppTheme.primary.withValues(alpha: 0.6),
+                                  ),
+                                  foregroundColor: contentColor,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: _googleLoading
+                                    ? const SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppTheme.primary,
+                                        ),
+                                      )
+                                    : Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 12,
+                                            backgroundColor: const Color(0xFF1B1B1B),
+                                            child: Text(
+                                              'G',
+                                              style: TextStyle(
+                                                color: contentColor,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Text(
+                                            'Continue with Google',
+                                            style: TextStyle(
+                                              color: contentColor,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 0.6,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                               ),
                             ),

@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:isar/isar.dart';
 
 part 'anomaly_clip.g.dart';

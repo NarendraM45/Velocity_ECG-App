@@ -1,5 +1,7 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,14 +83,44 @@ class _OtpScreenState extends ConsumerState<OtpScreen> with CodeAutoFill {
 
   Future<void> _verify(String otp) async {
     if (otp.length < 6 || _loading) return;
+    final vId = ref.read(authProvider).verificationId;
+    if (vId == null || vId.isEmpty) {
+      setState(() {
+        _errorMsg = 'Please request OTP again.';
+      });
+      return;
+    }
+
     setState(() {
       _loading = true;
       _errorMsg = null;
     });
 
-    final ok = await ref
-        .read(authProvider.notifier)
-        .verifyOtp(widget.phone, otp);
+    bool ok;
+    try {
+      final credential = fb_auth.PhoneAuthProvider.credential(
+        verificationId: vId,
+        smsCode: otp.trim(),
+      );
+      await fb_auth.FirebaseAuth.instance.signInWithCredential(credential);
+      ok = await ref.read(authProvider.notifier).verifyOtp(widget.phone, otp);
+    } on fb_auth.FirebaseAuthException catch (e) {
+      ok = false;
+      if (e.code == 'session-expired') {
+        ref.read(authProvider.notifier).clearError();
+        setState(() {
+          _errorMsg = 'Verification session expired. Request a new OTP.';
+          _currentOtp = '';
+          _otpController.clear();
+        });
+      } else {
+        setState(() {
+          _errorMsg = e.message ?? 'Incorrect OTP. Try again.';
+          _currentOtp = '';
+          _otpController.clear();
+        });
+      }
+    }
 
     if (!mounted) return;
     setState(() => _loading = false);

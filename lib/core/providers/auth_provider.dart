@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,7 @@ class AuthState {
   final User? user;
   final String? pendingPhone;
   final String? verificationId;
+  final int? resendToken;
   final String? error;
 
   const AuthState({
@@ -22,6 +24,7 @@ class AuthState {
     this.user,
     this.pendingPhone,
     this.verificationId,
+    this.resendToken,
     this.error,
   });
 
@@ -30,6 +33,7 @@ class AuthState {
     User? user,
     String? pendingPhone,
     String? verificationId,
+    int? resendToken,
     String? error,
     bool clearError = false,
   }) {
@@ -38,6 +42,7 @@ class AuthState {
       user: user ?? this.user,
       pendingPhone: pendingPhone ?? this.pendingPhone,
       verificationId: verificationId ?? this.verificationId,
+      resendToken: resendToken ?? this.resendToken,
       error: clearError ? null : (error ?? this.error),
     );
   }
@@ -87,9 +92,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         phoneNumber: phone,
         timeout: const Duration(seconds: 60),
         verificationCompleted: (fb_auth.PhoneAuthCredential credential) async {
-          debugPrint('✅ [DEBUG - verificationCompleted] Auto-resolution or instant validation worked!');
-          debugPrint('✅ [DEBUG] Credential provider: ${credential.providerId}');
-          // Auto-resolution (on some Android devices)
+          // For Firebase test numbers/instant verification, sign in silently.
           await _signInWithCredential(phone, credential);
         },
         verificationFailed: (fb_auth.FirebaseAuthException e) {
@@ -113,8 +116,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
           debugPrint('✅ [DEBUG - codeSent] Firebase successfully sent the SMS to the carrier!');
           debugPrint('✅ [DEBUG] Verification ID: $verificationId');
           debugPrint('✅ [DEBUG] Resend Token: $resendToken');
-          // Code sent, waiting for user to enter it on the OTP screen
-          state = state.copyWith(verificationId: verificationId);
+          // Store verification data before OTP screen verification attempts.
+          state = state.copyWith(
+            verificationId: verificationId,
+            resendToken: resendToken,
+          );
         },
         codeAutoRetrievalTimeout: (String verificationId) {
           debugPrint('⏳ [DEBUG - codeAutoRetrievalTimeout] Time ran out for the device to auto-read the SMS.');
@@ -129,9 +135,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// Step 2: Verify OTP manually entered by the user
   Future<bool> verifyOtp(String phone, String enteredOtp) async {
+    if (_firebaseAuth.currentUser != null) {
+      return _syncSignedInUser(phone);
+    }
+
     final verId = state.verificationId;
-    if (verId == null) {
-      state = state.copyWith(error: 'Verification session expired. Request a new OTP.');
+    if (verId == null || verId.isEmpty) {
+      state = state.copyWith(error: 'Please request OTP again.');
       return false;
     }
 
@@ -143,7 +153,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       return await _signInWithCredential(phone, credential);
     } on fb_auth.FirebaseAuthException catch (e) {
-      state = state.copyWith(error: e.message ?? 'Invalid OTP');
+      if (e.code == 'session-expired') {
+        state = state.copyWith(
+          error: 'Verification session expired. Request a new OTP.',
+        );
+      } else {
+        state = state.copyWith(error: e.message ?? 'Invalid OTP');
+      }
       return false;
     } catch (e) {
       state = state.copyWith(error: e.toString());
@@ -155,47 +171,52 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> _signInWithCredential(String phone, fb_auth.PhoneAuthCredential credential) async {
     try {
       final userCredential = await _firebaseAuth.signInWithCredential(credential);
-      
-      if (userCredential.user != null) {
-        // Successfully verified by Firebase. Map to Isar DB.
-        User? localUser;
-        await _isar.writeTxn(() async {
-          localUser = await _isar.users.where()
-              .filter()
-              .phoneEqualTo(phone)
-              .findFirst();
-
-          localUser ??= User()
-              ..phone = phone
-              ..name = ''
-              ..gender = ''
-              ..age = 0;
-
-          localUser!.isVerified = true;
-          localUser!.pendingOtp = null;
-          await _isar.users.put(localUser!);
-        });
-
-        if (localUser!.name.isEmpty) {
-          state = state.copyWith(
-            status: AuthStatus.awaitingOtp,
-            pendingPhone: phone,
-            user: localUser,
-            error: 'NEEDS_PROFILE', // GoRouter picks this up for /register
-          );
-          return true;
-        }
-
-        state = AuthState(status: AuthStatus.authenticated, user: localUser);
-        return true;
+      if (userCredential.user == null) {
+        state = state.copyWith(error: 'Sign in failed');
+        return false;
       }
-
-      state = state.copyWith(error: 'Sign in failed');
-      return false;
+      return _syncSignedInUser(phone);
     } catch (e) {
        state = state.copyWith(error: 'Invalid or expired OTP');
        return false;
     }
+  }
+
+  Future<bool> _syncSignedInUser(String phone) async {
+    User? localUser;
+    await _isar.writeTxn(() async {
+      localUser = await _isar.users.where()
+          .filter()
+          .phoneEqualTo(phone)
+          .findFirst();
+
+      localUser ??= User()
+          ..phone = phone
+          ..name = ''
+          ..gender = ''
+          ..age = 0;
+
+      localUser!.isVerified = true;
+      localUser!.pendingOtp = null;
+      await _isar.users.put(localUser!);
+    });
+
+    if (localUser!.name.isEmpty) {
+      state = state.copyWith(
+        status: AuthStatus.awaitingOtp,
+        pendingPhone: phone,
+        user: localUser,
+        error: 'NEEDS_PROFILE',
+      );
+      return true;
+    }
+
+    state = state.copyWith(
+      status: AuthStatus.authenticated,
+      user: localUser,
+      clearError: true,
+    );
+    return true;
   }
 
   /// Step 3: Complete registration profile

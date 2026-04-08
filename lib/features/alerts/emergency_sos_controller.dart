@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +15,7 @@ class EmergencySosEvent {
   });
 }
 
-class EmergencySosController extends AutoDisposeNotifier<EmergencySosEvent?> {
+class EmergencySosController extends Notifier<EmergencySosEvent?> {
   Timer? _autoClear;
 
   @override
@@ -39,7 +40,7 @@ class EmergencySosController extends AutoDisposeNotifier<EmergencySosEvent?> {
 }
 
 final emergencySosControllerProvider =
-    NotifierProvider.autoDispose<EmergencySosController, EmergencySosEvent?>(() {
+    NotifierProvider<EmergencySosController, EmergencySosEvent?>(() {
   return EmergencySosController();
 });
 

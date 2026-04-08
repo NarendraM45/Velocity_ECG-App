@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -6,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/providers/auth_provider.dart';
+import '../../core/providers/settings_provider.dart';
 import '../../core/services/storage_service.dart';
 import '../../models/consent_record.dart';
 import '../../providers/app_state_providers.dart';
@@ -78,9 +80,21 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     final title = widget.readOnly
         ? 'Consent & Privacy Policy'
         : 'Informed Consent';
+    final isDark = ref.watch(isDarkModeProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          IconButton(
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode),
+            color: Colors.cyan,
+            onPressed: () => ref.read(isDarkModeProvider.notifier).toggle(),
+          ),
+        ],
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

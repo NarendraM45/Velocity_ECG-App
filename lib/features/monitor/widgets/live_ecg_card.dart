@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -216,65 +217,13 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard>
     required int idx,
     required DateTime ts,
   }) async {
-    final ctrl = TextEditingController();
-    final saved = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Add ECG Annotation'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Device: $_lastDeviceId\nIndex: $idx\nTime: $ts',
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Note',
-                  hintText: 'e.g. patient moved, cough, electrode adjusted…',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (saved != true) {
-      ctrl.dispose();
-      return;
-    }
-
-    final note = ctrl.text.trim();
-    ctrl.dispose();
-    if (note.isEmpty) return;
-    if (_lastDeviceId == 'UNKNOWN') return;
-
-    final svc = ref.read(ecgAnnotationServiceProvider);
-    await svc.addAnnotation(
-      deviceId: _lastDeviceId,
-      timestamp: ts,
-      bufferIndex: idx,
-      note: note,
+      builder: (ctx) => _EcgAnnotationDialog(
+        deviceId: _lastDeviceId,
+        idx: idx,
+        ts: ts,
+      ),
     );
   }
 
@@ -344,6 +293,90 @@ class _LiveEcgCardState extends ConsumerState<LiveEcgCard>
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EcgAnnotationDialog extends ConsumerStatefulWidget {
+  const _EcgAnnotationDialog({
+    required this.deviceId,
+    required this.idx,
+    required this.ts,
+  });
+
+  final String deviceId;
+  final int idx;
+  final DateTime ts;
+
+  @override
+  ConsumerState<_EcgAnnotationDialog> createState() =>
+      _EcgAnnotationDialogState();
+}
+
+class _EcgAnnotationDialogState extends ConsumerState<_EcgAnnotationDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add ECG Annotation'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Device: ${widget.deviceId}\nIndex: ${widget.idx}\nTime: ${widget.ts}',
+            style: const TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _ctrl,
+            autofocus: true,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Note',
+              hintText: 'e.g. patient moved, cough, electrode adjusted…',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Navigator.of(context, rootNavigator: true).pop();
+          },
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () async {
+            FocusManager.instance.primaryFocus?.unfocus();
+            final navigator = Navigator.of(context, rootNavigator: true);
+            final note = _ctrl.text.trim();
+            if (note.isEmpty || widget.deviceId == 'UNKNOWN') {
+              navigator.pop();
+              return;
+            }
+            await ref.read(ecgAnnotationServiceProvider).addAnnotation(
+              deviceId: widget.deviceId,
+              timestamp: widget.ts,
+              bufferIndex: widget.idx,
+              note: note,
+            );
+            navigator.pop();
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

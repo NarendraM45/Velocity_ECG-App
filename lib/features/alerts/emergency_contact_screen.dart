@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,77 +79,104 @@ class EmergencyContactScreen extends ConsumerWidget {
     required WidgetRef ref,
     EmergencyContact? existing,
   }) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
-    var isPrimary = existing?.isPrimary ?? false;
-
-    final saved = await showDialog<bool>(
+    await showDialog<void>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setState) {
-            return AlertDialog(
-              title: Text(existing == null ? 'Add Emergency Contact' : 'Edit Emergency Contact'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(labelText: 'Name'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone',
-                      hintText: '+15551234567',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Primary'),
-                    subtitle: const Text('Default recipient for SOS SMS'),
-                    value: isPrimary,
-                    activeThumbColor: AppTheme.primary,
-                    onChanged: (v) => setState(() => isPrimary = v),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Save'),
-                ),
-              ],
-            );
+      builder: (ctx) => _EmergencyContactDialog(existing: existing),
+    );
+  }
+}
+
+class _EmergencyContactDialog extends ConsumerStatefulWidget {
+  const _EmergencyContactDialog({this.existing});
+
+  final EmergencyContact? existing;
+
+  @override
+  ConsumerState<_EmergencyContactDialog> createState() =>
+      _EmergencyContactDialogState();
+}
+
+class _EmergencyContactDialogState
+    extends ConsumerState<_EmergencyContactDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late bool _isPrimary;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _phoneCtrl = TextEditingController(text: widget.existing?.phone ?? '');
+    _isPrimary = widget.existing?.isPrimary ?? false;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.existing == null
+            ? 'Add Emergency Contact'
+            : 'Edit Emergency Contact',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Name'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              labelText: 'Phone',
+              hintText: '+15551234567',
+            ),
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Primary'),
+            subtitle: const Text('Default recipient for SOS SMS'),
+            value: _isPrimary,
+            activeThumbColor: AppTheme.primary,
+            onChanged: (v) => setState(() => _isPrimary = v),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Navigator.of(context, rootNavigator: true).pop();
           },
-        );
-      },
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () async {
+            FocusManager.instance.primaryFocus?.unfocus();
+            final navigator = Navigator.of(context, rootNavigator: true);
+            await ref.read(emergencyContactServiceProvider).upsert(
+              id: widget.existing?.id,
+              name: _nameCtrl.text,
+              phone: _phoneCtrl.text,
+              isPrimary: _isPrimary,
+            );
+            navigator.pop();
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
-
-    if (saved != true) {
-      nameCtrl.dispose();
-      phoneCtrl.dispose();
-      return;
-    }
-
-    final svc = ref.read(emergencyContactServiceProvider);
-    await svc.upsert(
-      id: existing?.id,
-      name: nameCtrl.text,
-      phone: phoneCtrl.text,
-      isPrimary: isPrimary,
-    );
-
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
   }
 }
 

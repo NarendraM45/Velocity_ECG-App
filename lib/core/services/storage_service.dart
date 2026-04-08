@@ -1,3 +1,4 @@
+// Updated on 8th April - no bugs in single device i2041 - waiting for TLS
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar/isar.dart';
 
@@ -238,7 +239,7 @@ final consentRecordProvider = FutureProvider<ConsentRecord?>((ref) {
   return service.getConsentRecord();
 });
 
-final deviceBindingProvider = FutureProvider.autoDispose<DeviceBinding?>((ref) {
+final deviceBindingProvider = FutureProvider<DeviceBinding?>((ref) {
   final service = ref.watch(storageServiceProvider);
   return service.getDeviceBinding();
 });
