@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'widgets/live_ecg_card.dart';
 import 'widgets/bpm_card.dart';
 import 'widgets/security_card.dart';
+import 'widgets/arrhythmia_card.dart';
 import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 import '../breathing/breathing_guide_screen.dart';
@@ -162,14 +163,15 @@ class MonitorScreen extends ConsumerWidget {
                   // ECG waveform — main visual
                   const Expanded(flex: 2, child: LiveEcgCard()),
                   const SizedBox(height: 16),
-                  // BPM + Security cards — bounded height row
                   Expanded(
                     flex: 1,
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: const [
                         Expanded(child: BpmCard()),
-                        SizedBox(width: 16),
+                        SizedBox(width: 8),
+                        Expanded(child: ArrhythmiaCard()),
+                        SizedBox(width: 8),
                         Expanded(child: SecurityCard()),
                       ],
                     ),

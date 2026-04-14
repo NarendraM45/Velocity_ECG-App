@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vitals_frame.dart';
 import '../models/ml_result.dart';
 import '../models/seq_gap_event.dart';
+import '../models/device_status.dart';
 import '../../models/security_audit_log.dart';
 import '../../providers/app_state_providers.dart';
 import '../providers/security_provider.dart';
@@ -33,11 +34,11 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
   
   final _vitalsController = StreamController<VitalsFrame>.broadcast();
   final _mlController = StreamController<MLResult>.broadcast();
-  final _statusController = StreamController<String>.broadcast();
+  final _statusController = StreamController<DeviceStatus>.broadcast();
 
   Stream<VitalsFrame> get vitalsStream => _vitalsController.stream;
   Stream<MLResult> get mlStream => _mlController.stream;
-  Stream<String> get statusStream => _statusController.stream;
+  Stream<DeviceStatus> get statusStream => _statusController.stream;
 
   Timer? _reconnectTimer;
   int _reconnectDelaySeconds = 1;
@@ -63,9 +64,8 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     
     state = const AsyncValue.data(MqttConnectionState.connecting);
 
-    final prefs = await SharedPreferences.getInstance();
-    final broker = prefs.getString('mqtt_broker_ip') ?? '10.0.2.15';
-    final port = prefs.getInt('mqtt_broker_port') ?? 8883;
+    final broker = '13.62.220.224'; // AWS EC2 Elastic IP
+    final port = 8883;
 
     final randomId = "flutter_ecg_${Random().nextInt(999999).toString().padLeft(6, '0')}";
     _client = MqttServerClient.withPort(broker, randomId, port);
@@ -86,7 +86,7 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
     try {
       await BrokerTlsConfigurator().configure(_client!);
       debugPrint("Connecting to MQTT broker at $broker:$port...");
-      await _client!.connect();
+      await _client!.connect('flutter_app', 'flutterpass123'); // Authenticate per instructions
     } on CertificateValidationException catch (e) {
       ref.read(tlsVerifiedProvider.notifier).state = false;
       await ref.read(securityAuditServiceProvider).log(
@@ -206,7 +206,7 @@ class MQTTService extends AsyncNotifier<MqttConnectionState> {
           final result = MLResult.fromJson(json);
           _mlController.add(result);
         } else if (topic.endsWith('/status_relay')) {
-          _statusController.add(payloadString);
+          _statusController.add(DeviceStatus.fromJson(json));
         }
       });
 
@@ -339,6 +339,6 @@ final mlStreamProvider = StreamProvider<MLResult>((ref) {
   return ref.watch(mqttServiceProvider.notifier).mlStream;
 });
 
-final statusStreamProvider = StreamProvider<String>((ref) {
+final statusStreamProvider = StreamProvider<DeviceStatus>((ref) {
   return ref.watch(mqttServiceProvider.notifier).statusStream;
 });

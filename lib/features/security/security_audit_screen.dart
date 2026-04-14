@@ -96,11 +96,12 @@ class SecurityAuditScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              _SeverityChip(log: log),
-                              const Spacer(),
+                              Flexible(child: _SeverityChip(log: log)),
+                              const SizedBox(width: 8),
                               Text(
-                                log.timestamp.toLocal().toString(),
+                                log.timestamp.toLocal().toString().split('.').first,
                                 style: const TextStyle(
                                   color: AppTheme.textSecondary,
                                   fontSize: 12,

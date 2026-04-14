@@ -35,16 +35,16 @@ class ReplayGuard {
     required String topic,
     required Map<String, dynamic> message,
   }) async {
-    final nonce = message['nonce'] as String?;
-    final timestampMs = (message['timestamp_ms'] as num?)?.toInt();
+    final nonce = (message['nonce'] as String?) ?? message['seq']?.toString();
+    final timestampMs = (message['timestamp_ms'] as num?)?.toInt() ?? (message['server_ts'] as num?)?.toInt();
     if (nonce == null || nonce.isEmpty || timestampMs == null) {
       await _reject(topic, 'missing nonce/timestamp');
       return false;
     }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if ((nowMs - timestampMs).abs() > 5000) {
-      await _reject(topic, 'timestamp outside 5 second window');
+    if ((nowMs - timestampMs).abs() > 60000) {
+      await _reject(topic, 'timestamp outside 60 second window');
       return false;
     }
 

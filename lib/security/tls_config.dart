@@ -7,9 +7,9 @@ import 'package:mqtt_client/mqtt_server_client.dart';
 
 import 'exceptions.dart';
 
-// Replace assets/certs/broker_ca.crt whenever the live broker CA certificate rotates.
+// Replace assets/certs/ca.crt whenever the live broker CA certificate rotates.
 class BrokerTlsConfigurator {
-  static const String assetPath = 'assets/certs/broker_ca.crt';
+  static const String assetPath = 'assets/certs/ca.crt';
 
   Future<void> configure(MqttServerClient client) async {
     final certBytes = await _loadCertificateBytes();
@@ -18,7 +18,7 @@ class BrokerTlsConfigurator {
 
     client.secure = true;
     client.securityContext = context;
-    client.onBadCertificate = (certificate) => false;
+    client.onBadCertificate = (dynamic certificate) => false;
   }
 
   Future<Uint8List> _loadCertificateBytes() async {

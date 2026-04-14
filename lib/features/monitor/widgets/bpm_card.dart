@@ -50,38 +50,43 @@ class BpmCard extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.textSecondary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.textSecondary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Icon(
+                          Icons.favorite_border,
+                          color: AppTheme.textSecondary,
+                          size: 14,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.favorite_border,
-                        color: AppTheme.textSecondary,
-                        size: 14,
+                      const SizedBox(width: 6),
+                      Text(
+                        'HEART RATE',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: AppTheme.textSecondary,
+                          letterSpacing: 2,
+                          fontSize: 10,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'HEART RATE',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: AppTheme.textSecondary,
-                        letterSpacing: 2,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Expanded(
                   child: Center(
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
                         SizedBox(
                           width: 140,
                           height: 140,
@@ -178,7 +183,8 @@ class BpmCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+              ),
+              const SizedBox(height: 8),
                 TweenAnimationBuilder<Color?>(
                   tween: ColorTween(end: targetColor),
                   duration: const Duration(milliseconds: 400),
