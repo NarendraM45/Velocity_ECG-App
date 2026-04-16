@@ -77,23 +77,28 @@ const EcgSessionSchema = CollectionSchema(
       name: r'minBpm',
       type: IsarType.double,
     ),
-    r'securityCompromised': PropertySchema(
+    r'sampleWaveform': PropertySchema(
       id: 12,
+      name: r'sampleWaveform',
+      type: IsarType.longList,
+    ),
+    r'securityCompromised': PropertySchema(
+      id: 13,
       name: r'securityCompromised',
       type: IsarType.bool,
     ),
     r'startTime': PropertySchema(
-      id: 13,
+      id: 14,
       name: r'startTime',
       type: IsarType.dateTime,
     ),
     r'totalAnomalies': PropertySchema(
-      id: 14,
+      id: 15,
       name: r'totalAnomalies',
       type: IsarType.long,
     ),
     r'trendlineData': PropertySchema(
-      id: 15,
+      id: 16,
       name: r'trendlineData',
       type: IsarType.doubleList,
     )
@@ -140,6 +145,7 @@ int _ecgSessionEstimateSize(
   }
   bytesCount += 3 + object.deviceId.length * 3;
   bytesCount += 3 + object.dominantArrhythmia.length * 3;
+  bytesCount += 3 + object.sampleWaveform.length * 8;
   bytesCount += 3 + object.trendlineData.length * 8;
   return bytesCount;
 }
@@ -162,10 +168,11 @@ void _ecgSessionSerialize(
   writer.writeLong(offsets[9], object.framesProcessed);
   writer.writeDouble(offsets[10], object.maxBpm);
   writer.writeDouble(offsets[11], object.minBpm);
-  writer.writeBool(offsets[12], object.securityCompromised);
-  writer.writeDateTime(offsets[13], object.startTime);
-  writer.writeLong(offsets[14], object.totalAnomalies);
-  writer.writeDoubleList(offsets[15], object.trendlineData);
+  writer.writeLongList(offsets[12], object.sampleWaveform);
+  writer.writeBool(offsets[13], object.securityCompromised);
+  writer.writeDateTime(offsets[14], object.startTime);
+  writer.writeLong(offsets[15], object.totalAnomalies);
+  writer.writeDoubleList(offsets[16], object.trendlineData);
 }
 
 EcgSession _ecgSessionDeserialize(
@@ -188,10 +195,11 @@ EcgSession _ecgSessionDeserialize(
   object.id = id;
   object.maxBpm = reader.readDouble(offsets[10]);
   object.minBpm = reader.readDouble(offsets[11]);
-  object.securityCompromised = reader.readBool(offsets[12]);
-  object.startTime = reader.readDateTime(offsets[13]);
-  object.totalAnomalies = reader.readLong(offsets[14]);
-  object.trendlineData = reader.readDoubleList(offsets[15]) ?? [];
+  object.sampleWaveform = reader.readLongList(offsets[12]) ?? [];
+  object.securityCompromised = reader.readBool(offsets[13]);
+  object.startTime = reader.readDateTime(offsets[14]);
+  object.totalAnomalies = reader.readLong(offsets[15]);
+  object.trendlineData = reader.readDoubleList(offsets[16]) ?? [];
   return object;
 }
 
@@ -227,12 +235,14 @@ P _ecgSessionDeserializeProp<P>(
     case 11:
       return (reader.readDouble(offset)) as P;
     case 12:
-      return (reader.readBool(offset)) as P;
+      return (reader.readLongList(offset) ?? []) as P;
     case 13:
-      return (reader.readDateTime(offset)) as P;
+      return (reader.readBool(offset)) as P;
     case 14:
-      return (reader.readLong(offset)) as P;
+      return (reader.readDateTime(offset)) as P;
     case 15:
+      return (reader.readLong(offset)) as P;
+    case 16:
       return (reader.readDoubleList(offset) ?? []) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');
@@ -1477,6 +1487,151 @@ extension EcgSessionQueryFilter
   }
 
   QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformElementEqualTo(int value) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.equalTo(
+        property: r'sampleWaveform',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformElementGreaterThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.greaterThan(
+        include: include,
+        property: r'sampleWaveform',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformElementLessThan(
+    int value, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.lessThan(
+        include: include,
+        property: r'sampleWaveform',
+        value: value,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformElementBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.addFilterCondition(FilterCondition.between(
+        property: r'sampleWaveform',
+        lower: lower,
+        includeLower: includeLower,
+        upper: upper,
+        includeUpper: includeUpper,
+      ));
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformLengthEqualTo(int length) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        length,
+        true,
+        length,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformIsEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        0,
+        true,
+        0,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformIsNotEmpty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        0,
+        false,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformLengthLessThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        0,
+        true,
+        length,
+        include,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformLengthGreaterThan(
+    int length, {
+    bool include = false,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        length,
+        include,
+        999999,
+        true,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
+      sampleWaveformLengthBetween(
+    int lower,
+    int upper, {
+    bool includeLower = true,
+    bool includeUpper = true,
+  }) {
+    return QueryBuilder.apply(this, (query) {
+      return query.listLength(
+        r'sampleWaveform',
+        lower,
+        includeLower,
+        upper,
+        includeUpper,
+      );
+    });
+  }
+
+  QueryBuilder<EcgSession, EcgSession, QAfterFilterCondition>
       securityCompromisedEqualTo(bool value) {
     return QueryBuilder.apply(this, (query) {
       return query.addFilterCondition(FilterCondition.equalTo(
@@ -2234,6 +2389,12 @@ extension EcgSessionQueryWhereDistinct
     });
   }
 
+  QueryBuilder<EcgSession, EcgSession, QDistinct> distinctBySampleWaveform() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addDistinctBy(r'sampleWaveform');
+    });
+  }
+
   QueryBuilder<EcgSession, EcgSession, QDistinct>
       distinctBySecurityCompromised() {
     return QueryBuilder.apply(this, (query) {
@@ -2339,6 +2500,13 @@ extension EcgSessionQueryProperty
   QueryBuilder<EcgSession, double, QQueryOperations> minBpmProperty() {
     return QueryBuilder.apply(this, (query) {
       return query.addPropertyName(r'minBpm');
+    });
+  }
+
+  QueryBuilder<EcgSession, List<int>, QQueryOperations>
+      sampleWaveformProperty() {
+    return QueryBuilder.apply(this, (query) {
+      return query.addPropertyName(r'sampleWaveform');
     });
   }
 

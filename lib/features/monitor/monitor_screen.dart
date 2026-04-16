@@ -7,15 +7,98 @@ import 'widgets/live_ecg_card.dart';
 import 'widgets/bpm_card.dart';
 import 'widgets/security_card.dart';
 import 'widgets/arrhythmia_card.dart';
+import 'widgets/signal_card.dart';
 import '../../providers/app_state_providers.dart';
 import '../../shared/theme/app_theme.dart';
 import '../breathing/breathing_guide_screen.dart';
+import '../../core/services/mqtt_service.dart';
+import '../../core/models/ecg_session.dart';
+import '../../core/services/storage_service.dart';
 
-class MonitorScreen extends ConsumerWidget {
+class MonitorScreen extends ConsumerStatefulWidget {
   const MonitorScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MonitorScreen> createState() => _MonitorScreenState();
+}
+
+class _MonitorScreenState extends ConsumerState<MonitorScreen> {
+  EcgSession? _currentSession;
+  int _bpmSum = 0;
+  int _bpmCount = 0;
+  int _frameCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startNewSession();
+    });
+  }
+
+  Future<void> _startNewSession() async {
+    final storage = ref.read(storageServiceProvider);
+    final session = EcgSession()
+      ..startTime = DateTime.now()
+      ..deviceId = "i2041"; // Use default device binding
+    await storage.saveSession(session);
+    if (mounted) {
+      setState(() {
+        _currentSession = session;
+      });
+    }
+  }
+
+  Future<void> _updateDatabase() async {
+    if (_currentSession == null) return;
+    _currentSession!.endTime = DateTime.now();
+    if (_bpmCount > 0) {
+      _currentSession!.avgBpm = _bpmSum / _bpmCount;
+    }
+    _currentSession!.framesProcessed = _frameCount;
+    final storage = ref.read(storageServiceProvider);
+    await storage.saveSession(_currentSession!);
+  }
+
+  @override
+  void dispose() {
+    _updateDatabase();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Collect telemetry for the active session
+    ref.listen(vitalsStreamProvider, (prev, next) {
+      if (next is AsyncData && next.value != null && _currentSession != null) {
+        final frame = next.value!;
+        _bpmSum += frame.bpm;
+        _bpmCount++;
+        _frameCount++;
+
+        // Save 5Hz downsampled snippet only for first 5 seconds (125 frames at 25Hz origin)
+        if (_frameCount <= 125 && _frameCount % 5 == 0) {
+          _currentSession!.sampleWaveform = List.from(_currentSession!.sampleWaveform)..add(frame.rawValue.toInt());
+          _currentSession!.trendlineData = List.from(_currentSession!.trendlineData)..add(frame.bpm.toDouble());
+        }
+
+        // Commit checkpoint to disk every 5 seconds
+        if (_frameCount % 125 == 0) {
+          _updateDatabase();
+        }
+      }
+    });
+
+    ref.listen(mlStreamProvider, (prev, next) {
+      if (next is AsyncData && next.value != null && _currentSession != null) {
+        final ml = next.value!;
+        final c = ml.arrhythmia.toLowerCase();
+        if (c != "normal" && c != "n") {
+          _currentSession!.totalAnomalies++;
+          _currentSession!.dominantArrhythmia = ml.arrhythmia;
+        }
+      }
+    });
     final offlineBuffering = ref.watch(offlineBufferActiveProvider);
     final bufferedCount = ref.watch(bufferedFramesCountProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -134,48 +217,63 @@ class MonitorScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16.0),
               child: Column(
                 children: [
-                  // Animated offline buffering banner
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOutCubic,
-                    child: offlineBuffering
-                        ? Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.warning.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppTheme.warning.withValues(alpha: 0.25),
-                              ),
-                            ),
-                            child: Text(
-                              'Recording offline - $bufferedCount frames buffered',
-                              style: const TextStyle(color: AppTheme.warning),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  // ECG waveform — main visual
-                  const Expanded(flex: 2, child: LiveEcgCard()),
-                  const SizedBox(height: 16),
-                  Expanded(
-                    flex: 1,
-                    child: Row(
+                Expanded(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: const [
-                        Expanded(child: BpmCard()),
-                        SizedBox(width: 8),
-                        Expanded(child: ArrhythmiaCard()),
-                        SizedBox(width: 8),
-                        Expanded(child: SecurityCard()),
+                      children: [
+                        // Animated offline buffering banner
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeOutCubic,
+                          child: offlineBuffering
+                              ? Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.warning.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: AppTheme.warning.withValues(alpha: 0.25),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Recording offline - $bufferedCount frames buffered',
+                                    style: const TextStyle(color: AppTheme.warning),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        
+                        // ECG waveform card: fixed height 340px, full width
+                        const SizedBox(
+                          height: 340,
+                          child: LiveEcgCard(),
+                        ),
+                        const SizedBox(height: 16),
+                        
+                        // Heart Rate: full width
+                        const BpmCard(),
+                        const SizedBox(height: 16),
+                        
+                        // Arrhythmia ML: full width
+                        const ArrhythmiaCard(),
+                        const SizedBox(height: 16),
+                        
+                        // Signal and Security: stacked vertically
+                        const SignalCard(),
+                        const SizedBox(height: 16),
+                        const SecurityCard(),
+                        const SizedBox(height: 80), // bottom scroll padding
                       ],
                     ),
                   ),
+                ),
                 ],
               ),
             ),

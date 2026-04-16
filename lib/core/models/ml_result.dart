@@ -11,6 +11,7 @@ class MLResult {
   final double mlLatencyMs;
   final String nonce;
   final int timestampMs;
+  final Map<String, double> probs;
 
   MLResult({
     required this.deviceId,
@@ -24,6 +25,7 @@ class MLResult {
     required this.mlLatencyMs,
     required this.nonce,
     required this.timestampMs,
+    required this.probs,
   });
 
   factory MLResult.fromJson(Map<String, dynamic> json) {
@@ -39,6 +41,9 @@ class MLResult {
       mlLatencyMs: (json['ml_latency_ms'] as num?)?.toDouble() ?? 0.0,
       nonce: json['nonce'] as String? ?? '',
       timestampMs: (json['timestamp_ms'] as num?)?.toInt() ?? 0,
+      probs: (json['probs'] as Map<String, dynamic>?)?.map(
+            (k, v) => MapEntry(k, (v as num).toDouble()),
+          ) ?? {},
     );
   }
 }

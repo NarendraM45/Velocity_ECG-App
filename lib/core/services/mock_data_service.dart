@@ -92,6 +92,7 @@ class MockDataService {
       mlLatencyMs: 38 + _rng.nextDouble() * 12,
       nonce: _generateNonce(_mlSeq + 100000),
       timestampMs: DateTime.now().millisecondsSinceEpoch,
+      probs: {},
     );
 
     _mlController.add(result);

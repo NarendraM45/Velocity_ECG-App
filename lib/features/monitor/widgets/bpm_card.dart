@@ -21,12 +21,8 @@ class BpmCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vitalsAsync = ref.watch(vitalsStreamProvider);
-
-    final int bpm = vitalsAsync.when(
-      data: (frame) => frame.bpm,
-      loading: () => 0,
-      error: (_, __) => 0,
+    final int bpm = ref.watch(
+      vitalsStreamProvider.select((v) => v.valueOrNull?.bpm ?? 0),
     );
     final baseline = ref.watch(userBaselineProvider).valueOrNull;
 
@@ -80,13 +76,12 @@ class BpmCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Expanded(
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
+                Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
                         SizedBox(
                           width: 140,
                           height: 140,
@@ -183,7 +178,6 @@ class BpmCard extends ConsumerWidget {
                     ),
                   ),
                 ),
-              ),
               const SizedBox(height: 8),
                 TweenAnimationBuilder<Color?>(
                   tween: ColorTween(end: targetColor),

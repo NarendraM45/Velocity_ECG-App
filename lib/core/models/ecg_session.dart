@@ -40,5 +40,8 @@ class EcgSession {
   // Downsampled trace points for fast rendering in History and Compare screens
   List<double> trendlineData = [];
 
+  // Downsampled raw waveform (5Hz) captured during the first 5 seconds of the session
+  List<int> sampleWaveform = [];
+
   EcgSession();
 }

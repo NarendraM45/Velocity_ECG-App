@@ -336,7 +336,7 @@ class _SessionsListView extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${s.startTime.toString().substring(0, 16)} • ${duration}m',
+                                        '${s.startTime.toString().substring(0, 16)} • ${duration}m | ${s.avgBpm.toStringAsFixed(1)} BPM',
                                         style: const TextStyle(
                                           color: AppTheme.textSecondary,
                                           fontSize: 12,
